@@ -137,6 +137,11 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(widget.title),
+          leading: IconButton(
+            tooltip: 'Back',
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () => Navigator.maybePop(context),
+          ),
           bottom: const TabBar(
             tabs: [
               Tab(text: 'Active'),
