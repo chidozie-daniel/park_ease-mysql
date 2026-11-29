@@ -25,7 +25,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     _dashboard = _service.getDashboard();
   }
 
-  void _reload() => setState(() => _dashboard = _service.getDashboard());
+  void _reload() {
+    setState(() {
+      _dashboard = _service.getDashboard();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -275,7 +279,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: () => Navigator.pushNamed(context, route),
+        onTap: () async {
+          await Navigator.pushNamed(context, route);
+          // Admin changes are made on separate routes. Reload on return so
+          // counts here never show stale values.
+          if (context.mounted) _reload();
+        },
       ),
     );
   }
