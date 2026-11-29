@@ -6,6 +6,7 @@ import '../../models/parking_lot.dart';
 import '../../services/api_service.dart';
 import '../../services/offer_service.dart';
 import '../../services/parking_service.dart';
+import '../../utils/navigation.dart';
 import '../../utils/utils.dart';
 import '../../widgets/loading_indicator.dart';
 
@@ -28,9 +29,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _refresh() async {
     final request = _parking.getAllLots();
-    setState(() => _nearbyLots = request);
+    setState(() {
+      _nearbyLots = request;
+    });
     await request;
   }
+
+  Future<void> _open(String route, {Object? arguments}) => pushAndRefresh(
+    context,
+    route,
+    arguments: arguments,
+    onRefresh: _refresh,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -41,13 +51,12 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             tooltip: 'Notifications',
             icon: const Icon(Icons.notifications_outlined),
-            onPressed: () =>
-                Navigator.pushNamed(context, AppRoutes.notifications),
+            onPressed: () => _open(AppRoutes.notifications),
           ),
           IconButton(
             tooltip: 'Profile',
             icon: const Icon(Icons.person_outlined),
-            onPressed: () => Navigator.pushNamed(context, AppRoutes.profile),
+            onPressed: () => _open(AppRoutes.profile),
           ),
           const SizedBox(width: 8),
         ],
@@ -76,14 +85,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       context,
                       'My Bookings',
                       Icons.receipt_long_outlined,
-                      () => Navigator.pushNamed(context, AppRoutes.myBookings),
+                      () => _open(AppRoutes.myBookings),
                     ),
                     _buildAction(
                       context,
                       'Find Parking',
                       Icons.local_parking_outlined,
-                      () => Navigator.pushNamed(
-                        context,
+                      () => _open(
                         AppRoutes.parkingResults,
                         arguments: {'query': ''},
                       ),
@@ -92,7 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       context,
                       'Scan to Park',
                       Icons.qr_code_scanner_outlined,
-                      () => Navigator.pushNamed(context, AppRoutes.scanToPark),
+                      () => _open(AppRoutes.scanToPark),
                     ),
                     _buildAction(
                       context,
@@ -104,7 +112,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       context,
                       'Favorites',
                       Icons.favorite_border_rounded,
-                      () => Navigator.pushNamed(context, AppRoutes.favorites),
+                      () => _open(AppRoutes.favorites),
                     ),
                   ];
                   if (quickActionConstraints.maxWidth < 400) {
@@ -137,8 +145,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const Spacer(),
                   TextButton(
-                    onPressed: () =>
-                        Navigator.pushNamed(context, AppRoutes.parkingResults),
+                    onPressed: () => _open(AppRoutes.parkingResults),
                     child: const Text(
                       'View All',
                       style: TextStyle(
@@ -174,8 +181,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     return _homeMessage(
                       'No parking locations are listed yet.',
                       action: TextButton(
-                        onPressed: () => Navigator.pushNamed(
-                          context,
+                        onPressed: () => _open(
                           AppRoutes.parkingResults,
                           arguments: {'query': ''},
                         ),
@@ -200,7 +206,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         tooltip: 'Add a vehicle',
-        onPressed: () => Navigator.pushNamed(context, AppRoutes.addVehicle),
+        onPressed: () => _open(AppRoutes.addVehicle),
         backgroundColor: const Color(0xFF9894BD),
         child: const Icon(Icons.add, color: Colors.white),
       ),
@@ -237,8 +243,7 @@ class _HomeScreenState extends State<HomeScreen> {
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
-              onPressed: () => Navigator.pushNamed(
-                context,
+              onPressed: () => _open(
                 AppRoutes.parkingResults,
                 arguments: {'query': ''},
               ),
@@ -315,8 +320,7 @@ class _HomeScreenState extends State<HomeScreen> {
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => Navigator.pushNamed(
-          context,
+        onTap: () => _open(
           AppRoutes.parkingDetails,
           arguments: {'parkingLotId': lot.id},
         ),
@@ -420,8 +424,7 @@ class _HomeScreenState extends State<HomeScreen> {
           TextButton(
             onPressed: () {
               Navigator.pop(context);
-              Navigator.pushNamed(
-                context,
+              _open(
                 AppRoutes.parkingResults,
                 arguments: {'query': ''},
               );

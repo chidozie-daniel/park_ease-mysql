@@ -34,7 +34,9 @@ class _ManageUsersScreenState extends State<ManageUsersScreen> {
 
   Future<void> _refresh() async {
     final request = _service.getUsers();
-    setState(() => _users = request);
+    setState(() {
+      _users = request;
+    });
     await request;
   }
 

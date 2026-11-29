@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/routes.dart';
 import '../../services/admin_service.dart';
 import '../../services/api_service.dart';
+import '../../utils/navigation.dart';
 import '../../widgets/loading_indicator.dart';
 
 class ManageBookingsScreen extends StatefulWidget {
@@ -25,7 +26,9 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
 
   Future<void> _refresh() async {
     final request = _service.getBookings();
-    setState(() => _bookings = request);
+    setState(() {
+      _bookings = request;
+    });
     await request;
   }
 
@@ -97,10 +100,11 @@ class _ManageBookingsScreenState extends State<ManageBookingsScreen> {
                     Card(
                       color: Colors.white,
                       child: ListTile(
-                        onTap: () => Navigator.pushNamed(
+                        onTap: () => pushAndRefresh(
                           context,
                           AppRoutes.adminBookingDetails,
                           arguments: {'bookingId': booking['id']},
+                          onRefresh: _refresh,
                         ),
                         leading: const CircleAvatar(
                           child: Icon(Icons.receipt_long_rounded),

@@ -4,6 +4,7 @@ import '../../app/routes.dart';
 import '../../models/booking.dart';
 import '../../services/api_service.dart';
 import '../../services/booking_service.dart';
+import '../../utils/navigation.dart';
 import '../../utils/utils.dart';
 import '../../widgets/loading_indicator.dart';
 
@@ -186,10 +187,11 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
         separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (context, index) => _BookingCard(
           booking: bookings[index],
-          onTap: () => Navigator.pushNamed(
+          onTap: () => pushAndRefresh(
             context,
             AppRoutes.bookingDetails,
             arguments: {'bookingId': bookings[index].id},
+            onRefresh: _loadBookings,
           ),
           onCheckIn: () => _checkIn(bookings[index]),
           onCheckOut: () => _confirmAction(
@@ -208,10 +210,11 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
             action: _service.cancelBooking,
             successMessage: 'Booking cancelled.',
           ),
-          onNavigate: () => Navigator.pushNamed(
+          onNavigate: () => pushAndRefresh(
             context,
             AppRoutes.navigateParking,
             arguments: {'parkingLotId': bookings[index].parkingLotId},
+            onRefresh: _loadBookings,
           ),
         ),
       ),
@@ -241,8 +244,11 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
           const SizedBox(height: 12),
           Center(
             child: ElevatedButton(
-              onPressed: () =>
-                  Navigator.pushNamed(context, AppRoutes.searchParking),
+              onPressed: () => pushAndRefresh(
+                context,
+                AppRoutes.searchParking,
+                onRefresh: _loadBookings,
+              ),
               child: const Text('Find Parking'),
             ),
           ),

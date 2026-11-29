@@ -4,6 +4,7 @@ import '../../app/routes.dart';
 import '../../models/parking_lot.dart';
 import '../../services/api_service.dart';
 import '../../services/parking_service.dart';
+import '../../utils/navigation.dart';
 import '../../utils/utils.dart';
 import '../../widgets/loading_indicator.dart';
 
@@ -47,7 +48,9 @@ class _ParkingResultsScreenState extends State<ParkingResultsScreen> {
 
   Future<void> _refresh() async {
     final request = _loadLots();
-    setState(() => _lots = request);
+    setState(() {
+      _lots = request;
+    });
     await request;
   }
 
@@ -63,13 +66,12 @@ class _ParkingResultsScreenState extends State<ParkingResultsScreen> {
 
   /// The map is an alternative to the list, not the only way to find parking.
   /// The current query is carried over so the map opens on the same search.
-  void _openMap() {
-    Navigator.pushNamed(
-      context,
-      AppRoutes.searchParking,
-      arguments: {'query': _query.trim()},
-    );
-  }
+  Future<void> _openMap() => pushAndRefresh(
+    context,
+    AppRoutes.searchParking,
+    arguments: {'query': _query.trim()},
+    onRefresh: _refresh,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -144,10 +146,11 @@ class _ParkingResultsScreenState extends State<ParkingResultsScreen> {
                       final lot = lots[index];
                       return _LotCard(
                         lot: lot,
-                        onTap: () => Navigator.pushNamed(
+                        onTap: () => pushAndRefresh(
                           context,
                           AppRoutes.parkingDetails,
                           arguments: {'parkingLotId': lot.id},
+                          onRefresh: _refresh,
                         ),
                       );
                     },

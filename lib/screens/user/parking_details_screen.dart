@@ -7,6 +7,7 @@ import '../../models/parking_lot.dart';
 import '../../services/api_service.dart';
 import '../../services/favorites_service.dart';
 import '../../services/parking_service.dart';
+import '../../utils/navigation.dart';
 import '../../utils/utils.dart';
 import '../../widgets/loading_indicator.dart';
 
@@ -37,9 +38,19 @@ class _ParkingDetailsScreenState extends State<ParkingDetailsScreen> {
     if (mounted) setState(() => _isFavorite = saved);
   }
 
-  Future<void> _retry() async {
+  void _retry() {
+    setState(() {
+      _lot = _parking.getParkingLot(widget.parkingLotId);
+    });
+  }
+
+  Future<void> _refresh() async {
     final request = _parking.getParkingLot(widget.parkingLotId);
-    setState(() => _lot = request);
+    setState(() {
+      _lot = request;
+    });
+    await request;
+    await _loadFavorite();
   }
 
   Future<void> _share(ParkingLot lot) async {
@@ -238,10 +249,11 @@ class _ParkingDetailsScreenState extends State<ParkingDetailsScreen> {
               const SizedBox(height: 24),
               if (canBook)
                 ElevatedButton(
-                  onPressed: () => Navigator.pushNamed(
+                  onPressed: () => pushAndRefresh(
                     context,
                     AppRoutes.selectSlot,
                     arguments: {'parkingLotId': lot.id},
+                    onRefresh: _refresh,
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF126E63),

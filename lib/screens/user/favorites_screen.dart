@@ -5,6 +5,7 @@ import '../../models/parking_lot.dart';
 import '../../services/api_service.dart';
 import '../../services/favorites_service.dart';
 import '../../services/parking_service.dart';
+import '../../utils/navigation.dart';
 import '../../utils/utils.dart';
 import '../../widgets/loading_indicator.dart';
 
@@ -41,7 +42,9 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
   Future<void> _refresh() async {
     final request = _load();
-    setState(() => _lots = request);
+    setState(() {
+      _lots = request;
+    });
     await request;
   }
 
@@ -99,10 +102,11 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  onTap: () => Navigator.pushNamed(
+                  onTap: () => pushAndRefresh(
                     context,
                     AppRoutes.parkingDetails,
                     arguments: {'parkingLotId': lot.id},
+                    onRefresh: _refresh,
                   ),
                   trailing: IconButton(
                     tooltip: 'Remove favorite',

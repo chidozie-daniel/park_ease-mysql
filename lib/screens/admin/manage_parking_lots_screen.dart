@@ -26,7 +26,9 @@ class _ManageParkingLotsScreenState extends State<ManageParkingLotsScreen> {
 
   Future<void> _refresh() async {
     final request = _service.getParkingLots();
-    setState(() => _lots = request);
+    setState(() {
+      _lots = request;
+    });
     await request;
     // FutureBuilder already follows the new future; this final pump ensures
     // the list reflects the result even if the request completes very fast.

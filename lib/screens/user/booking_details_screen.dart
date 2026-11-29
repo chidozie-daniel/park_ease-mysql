@@ -5,6 +5,7 @@ import '../../app/routes.dart';
 import '../../models/booking.dart';
 import '../../services/api_service.dart';
 import '../../services/booking_service.dart';
+import '../../utils/navigation.dart';
 import '../../utils/utils.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/loading_indicator.dart';
@@ -26,6 +27,14 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
   void initState() {
     super.initState();
     _booking = _service.getBooking(widget.bookingId);
+  }
+
+  Future<void> _reload() async {
+    final request = _service.getBooking(widget.bookingId);
+    setState(() {
+      _booking = request;
+    });
+    await request;
   }
 
   Future<void> _copyBooking(Booking booking) async {
@@ -78,9 +87,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                       textAlign: TextAlign.center,
                     ),
                     TextButton(
-                      onPressed: () => setState(
-                        () => _booking = _service.getBooking(widget.bookingId),
-                      ),
+                      onPressed: _reload,
                       child: const Text('Try again'),
                     ),
                   ],
@@ -156,18 +163,20 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
         if (isActive) ...[
           AppButton(
             label: 'Navigate to Parking',
-            onPressed: () => Navigator.pushNamed(
+            onPressed: () => pushAndRefresh(
               context,
               AppRoutes.navigateParking,
               arguments: {'parkingLotId': booking.parkingLotId},
+              onRefresh: _reload,
             ),
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: () => Navigator.pushNamed(
+            onPressed: () => pushAndRefresh(
               context,
               AppRoutes.currentParking,
               arguments: {'bookingId': booking.id},
+              onRefresh: _reload,
             ),
             icon: const Icon(Icons.timer_outlined),
             label: const Text('View Current Session'),
@@ -177,21 +186,23 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
             booking.status == BookingStatus.confirmed) ...[
           AppButton(
             label: 'Navigate to Parking',
-            onPressed: () => Navigator.pushNamed(
+            onPressed: () => pushAndRefresh(
               context,
               AppRoutes.navigateParking,
               arguments: {'parkingLotId': booking.parkingLotId},
+              onRefresh: _reload,
             ),
           ),
           const SizedBox(height: 12),
           OutlinedButton(
-            onPressed: () => Navigator.pushNamed(
+            onPressed: () => pushAndRefresh(
               context,
               AppRoutes.payment,
               arguments: {
                 'bookingId': booking.id,
                 'amount': booking.totalAmount,
               },
+              onRefresh: _reload,
             ),
             child: const Text('Go to Payment'),
           ),

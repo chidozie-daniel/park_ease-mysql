@@ -4,6 +4,7 @@ import '../../app/routes.dart';
 import '../../models/parking_slot.dart';
 import '../../services/api_service.dart';
 import '../../services/parking_service.dart';
+import '../../utils/navigation.dart';
 import '../../widgets/loading_indicator.dart';
 
 class SelectSlotScreen extends StatefulWidget {
@@ -25,24 +26,29 @@ class _SelectSlotScreenState extends State<SelectSlotScreen> {
     _slots = _parking.getParkingSlots(widget.parkingLotId);
   }
 
-  void _continueWithoutSlot() {
-    Navigator.pushNamed(
-      context,
-      AppRoutes.bookingForm,
-      arguments: {'parkingLotId': widget.parkingLotId},
-    );
+  Future<void> _refresh() async {
+    final request = _parking.getParkingSlots(widget.parkingLotId);
+    setState(() {
+      _slots = request;
+    });
+    await request;
   }
+
+  Future<void> _openBookingForm({String? slotId}) => pushAndRefresh(
+    context,
+    AppRoutes.bookingForm,
+    arguments: {
+      'parkingLotId': widget.parkingLotId,
+      'parkingSlotId': ?slotId,
+    },
+    onRefresh: _refresh,
+  );
+
+  void _continueWithoutSlot() => _openBookingForm();
 
   void _select(ParkingSlot slot) {
     if (slot.status != SlotStatus.available) return;
-    Navigator.pushNamed(
-      context,
-      AppRoutes.bookingForm,
-      arguments: {
-        'parkingLotId': widget.parkingLotId,
-        'parkingSlotId': slot.id,
-      },
-    );
+    _openBookingForm(slotId: slot.id);
   }
 
   @override

@@ -36,7 +36,9 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
 
   Future<void> _refresh() async {
     final request = _service.getNotifications();
-    setState(() => _announcements = request);
+    setState(() {
+      _announcements = request;
+    });
     await request;
   }
 

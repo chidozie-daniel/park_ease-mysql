@@ -7,6 +7,7 @@ import '../../app/routes.dart';
 import '../../models/parking_lot.dart';
 import '../../services/api_service.dart';
 import '../../services/parking_service.dart';
+import '../../utils/navigation.dart';
 import '../../utils/utils.dart';
 import '../../widgets/loading_indicator.dart';
 
@@ -262,7 +263,7 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
     );
   }
 
-  void _pickLot(ParkingLot lot) {
+  Future<void> _pickLot(ParkingLot lot) async {
     if (!lot.isBookable) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -274,10 +275,11 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
       );
       return;
     }
-    Navigator.pushNamed(
+    await pushAndRefresh(
       context,
       AppRoutes.parkingDetails,
       arguments: {'parkingLotId': lot.id},
+      onRefresh: _search,
     );
   }
 
