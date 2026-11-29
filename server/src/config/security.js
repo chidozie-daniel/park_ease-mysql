@@ -21,9 +21,19 @@ function allowedOrigins() {
   return new Set(origins);
 }
 
-const LOCAL_DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+// Development is opened from the same machine, another browser tab on the
+// LAN, or a phone using the machine's LAN IP. All of those are safe to allow
+// in development; production still uses the explicit allow-list only.
+const LOCAL_DEV_ORIGIN = new RegExp(
+  '^http://(?:' +
+    'localhost|127\\.0\\.0\\.1|' +
+    '10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|' +
+    '192\\.168\\.\\d{1,3}\\.\\d{1,3}|' +
+    '172\\.(?:1[6-9]|2\\d|3[01])\\.\\d{1,3}\\.\\d{1,3}' +
+  ')(?::\\d+)?$'
+);
 
-/** Strict in production; any local dev port is allowed otherwise. */
+/** Strict in production; any local dev host/port is allowed otherwise. */
 function isOriginAllowed(origin) {
   if (!origin) return true; // mobile apps, curl, server-to-server
   if (allowedOrigins().has(origin)) return true;

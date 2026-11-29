@@ -54,7 +54,7 @@ test('CORS origins come from configuration, with local defaults in development',
   });
 });
 
-test('development allows any localhost port, production does not', () => {
+test('development allows any local port, production does not', () => {
   withEnv({
     NODE_ENV: 'development',
     CLIENT_ORIGINS: '',
@@ -63,8 +63,11 @@ test('development allows any localhost port, production does not', () => {
     assert.equal(isOriginAllowed('http://localhost:54321'), true);
     assert.equal(isOriginAllowed('http://127.0.0.1:12345'), true);
     assert.equal(isOriginAllowed('http://localhost:3000'), true);
+    assert.equal(isOriginAllowed('http://192.168.60.99:54321'), true);
+    assert.equal(isOriginAllowed('http://10.0.2.2:8080'), true);
     assert.equal(isOriginAllowed(null), true);
     assert.equal(isOriginAllowed('https://evil.example.com'), false);
+    assert.equal(isOriginAllowed('http://8.8.8.8:54321'), false);
   });
 
   withEnv({
@@ -74,6 +77,7 @@ test('development allows any localhost port, production does not', () => {
   }, () => {
     assert.equal(isOriginAllowed('https://app.example.com'), true);
     assert.equal(isOriginAllowed('http://localhost:54321'), false);
+    assert.equal(isOriginAllowed('http://192.168.60.99:54321'), false);
   });
 });
 
