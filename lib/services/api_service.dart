@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
@@ -151,9 +152,17 @@ class ApiService {
       }
       return error.message;
     }
-    if (error is TimeoutException || error is SocketException) {
+    if (error is TimeoutException ||
+        error is SocketException ||
+        error is http.ClientException) {
       return 'Could not reach the server. Check your connection.';
     }
+    if (error is FormatException) {
+      return 'The server returned an unexpected response. Please try again.';
+    }
+    // Keep the real cause visible in the terminal; the user-facing text stays
+    // friendly while we diagnose issues such as a bad response body.
+    debugPrint('[api] unexpected error: $error (${error.runtimeType})');
     return 'Something went wrong. Please try again.';
   }
 
@@ -161,6 +170,10 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (response.body.isEmpty) return {};
       return json.decode(response.body) as Map<String, dynamic>;
+    }
+
+    if (kDebugMode) {
+      debugPrint('[api] HTTP ${response.statusCode}: ${response.body}');
     }
 
     String? message;

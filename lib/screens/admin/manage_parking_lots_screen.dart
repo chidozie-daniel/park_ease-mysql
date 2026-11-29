@@ -98,6 +98,10 @@ class _ManageParkingLotsScreenState extends State<ManageParkingLotsScreen> {
             return const Center(child: LoadingIndicator());
           }
           if (snapshot.hasError) {
+            debugPrint(
+              '[admin] parking lots load failed: ${snapshot.error} '
+              '(${snapshot.error.runtimeType})',
+            );
             return _message(
               ApiService.describeError(snapshot.error!),
               action: TextButton(
