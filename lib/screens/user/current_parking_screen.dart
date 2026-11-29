@@ -195,7 +195,11 @@ class _CurrentParkingScreenState extends State<CurrentParkingScreen> {
         const SizedBox(height: 20),
         AppButton(
           label: 'Retry',
-          onPressed: () => setState(() => _details = _load()),
+          onPressed: () {
+            setState(() {
+              _details = _load();
+            });
+          },
         ),
         const SizedBox(height: 12),
         TextButton(

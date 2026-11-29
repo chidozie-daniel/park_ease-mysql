@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/routes.dart';
+import '../../models/json_numbers.dart';
 import '../../services/admin_service.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
@@ -119,7 +120,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     child: _buildStatCard(
                       'Revenue',
                       AppHelpers.formatCurrency(
-                        (data['totalRevenue'] as num?)?.toDouble() ?? 0,
+                        jsonNullableDouble(data['totalRevenue']) ?? 0,
                       ),
                       Icons.attach_money_rounded,
                       Colors.green,

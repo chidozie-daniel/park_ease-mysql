@@ -40,7 +40,7 @@ void main() {
                 'totalUsers': 1,
                 'activeBookings': 2,
                 'totalLots': loads == 1 ? 4 : 5,
-                'totalRevenue': 0,
+                'totalRevenue': '0.00',
               },
             }),
             200,
@@ -64,6 +64,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('4'), findsOneWidget);
+    expect(find.text('Rs 0.00'), findsOneWidget);
 
     await tester.drag(find.byType(ListView), const Offset(0, -600));
     await tester.pumpAndSettle();

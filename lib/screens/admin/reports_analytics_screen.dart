@@ -62,7 +62,11 @@ class _ReportsAnalyticsScreenState extends State<ReportsAnalyticsScreen> {
                     const SizedBox(height: 20),
                     AppButton(
                       label: 'Retry',
-                      onPressed: () => setState(() => _report = _load()),
+                      onPressed: () {
+                        setState(() {
+                          _report = _load();
+                        });
+                      },
                     ),
                   ],
                 ),

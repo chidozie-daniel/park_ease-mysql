@@ -108,7 +108,9 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
           AppButton(
             label: 'Retry',
             onPressed: () {
-              setState(() => _details = _load());
+              setState(() {
+                _details = _load();
+              });
             },
           ),
           const SizedBox(height: 12),

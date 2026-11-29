@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/json_numbers.dart';
 import '../../services/admin_service.dart';
 import '../../services/api_service.dart';
 import '../../widgets/loading_indicator.dart';
@@ -50,7 +51,11 @@ class _AdminBookingDetailsScreenState extends State<AdminBookingDetailsScreen> {
     setState(() => _updating = true);
     try {
       await _service.updateBookingStatus(widget.bookingId, status);
-      if (mounted) setState(() => _booking = _load());
+      if (mounted) {
+        setState(() {
+          _booking = _load();
+        });
+      }
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -84,7 +89,11 @@ class _AdminBookingDetailsScreenState extends State<AdminBookingDetailsScreen> {
                       textAlign: TextAlign.center,
                     ),
                     TextButton(
-                      onPressed: () => setState(() => _booking = _load()),
+                      onPressed: () {
+                        setState(() {
+                          _booking = _load();
+                        });
+                      },
                       child: const Text('Retry'),
                     ),
                   ],
@@ -100,6 +109,8 @@ class _AdminBookingDetailsScreenState extends State<AdminBookingDetailsScreen> {
 
   Widget _details(Map<String, dynamic> booking) {
     final status = booking['status'] as String? ?? '';
+    final discount = jsonNullableDouble(booking['discountAmount']) ?? 0;
+    final amount = jsonNullableDouble(booking['totalAmount']) ?? 0;
     final canCancel = ['pending', 'confirmed', 'checked_in'].contains(status);
     final canCheckOut = status == 'checked_in';
     String joined(List<Object?> values) {
@@ -144,15 +155,9 @@ class _AdminBookingDetailsScreenState extends State<AdminBookingDetailsScreen> {
                 _row('Vehicle', vehicleLabel),
                 _row('Start', _date(booking['startTime'])),
                 _row('End', _date(booking['endTime'])),
-                if (((booking['discountAmount'] as num?) ?? 0) > 0)
-                  _row(
-                    'Discount',
-                    'Rs ${((booking['discountAmount'] as num?) ?? 0).toStringAsFixed(2)}',
-                  ),
-                _row(
-                  'Amount',
-                  'Rs ${((booking['totalAmount'] as num?) ?? 0).toStringAsFixed(2)}',
-                ),
+                if (discount > 0)
+                  _row('Discount', 'Rs ${discount.toStringAsFixed(2)}'),
+                _row('Amount', 'Rs ${amount.toStringAsFixed(2)}'),
                 if (booking['paymentId'] != null) ...[
                   _row(
                     'Payment',
