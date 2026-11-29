@@ -188,6 +188,7 @@ class _AddEditParkingLotScreenState extends State<AddEditParkingLotScreen> {
                     onChanged: (value) =>
                         setState(() => _type = value ?? _type),
                   ),
+                  SizedBox(height: 14),
                   _field(
                     'Total Slots',
                     _totalSlots,
@@ -215,6 +216,7 @@ class _AddEditParkingLotScreenState extends State<AddEditParkingLotScreen> {
                     onChanged: (value) =>
                         setState(() => _status = value ?? _status),
                   ),
+                  SizedBox(height: 14),
                   _field('Description', _description),
                   _field('Amenities (comma separated)', _amenities),
                   if (_error != null) ...[
