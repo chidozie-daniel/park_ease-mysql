@@ -145,8 +145,9 @@ class _ManageParkingLotsScreenState extends State<ManageParkingLotsScreen> {
                     subtitle: Text(
                       '${lot.availableSlots}/${lot.totalSlots} available · '
                       'Rs ${lot.hourlyRate.toStringAsFixed(2)}/hr · '
-                      '${lot.status.label}\n${lot.address}',
-                      maxLines: 2,
+                      '${lot.status.label}\n${lot.address}\n'
+                      'Owner: ${lot.ownerName ?? 'Unassigned'}',
+                      maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                     ),
                     isThreeLine: true,

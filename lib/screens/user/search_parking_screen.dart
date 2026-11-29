@@ -612,19 +612,7 @@ class _LotCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (!lot.isBookable)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 6),
-                  child: Text(
-                    'OPENSTREETMAP',
-                    style: TextStyle(
-                      color: Colors.blueGrey,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
+              _SourceBadge(bookable: lot.isBookable),
               Row(
                 children: [
                   Expanded(
@@ -660,6 +648,19 @@ class _LotCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: Color(0xFF6B7280), fontSize: 13),
               ),
+              if (lot.isBookable && lot.ownerName != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    'Added by ${lot.ownerName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF6B7280),
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
               const SizedBox(height: 10),
               Row(
                 children: [
@@ -710,6 +711,38 @@ class _LotCard extends StatelessWidget {
                 ],
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Visually separates admin-added, bookable lots from OpenStreetMap places,
+/// which are for discovery only and cannot be booked in the app.
+class _SourceBadge extends StatelessWidget {
+  final bool bookable;
+
+  const _SourceBadge({required this.bookable});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = bookable ? const Color(0xFF126E63) : Colors.blueGrey;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          bookable ? 'REGISTERED · BOOKABLE' : 'MAPPED LOCATION · NOT BOOKABLE',
+          style: TextStyle(
+            color: color,
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.4,
           ),
         ),
       ),

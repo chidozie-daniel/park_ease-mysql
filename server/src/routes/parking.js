@@ -11,7 +11,9 @@ const router = express.Router();
 const LOT_FIELDS = `
   id, name, address, latitude, longitude, type, total_slots, available_slots,
   hourly_rate, daily_rate, description, amenities, status, open_time, close_time,
-  image_url, is_active, created_at, updated_at
+  image_url, is_active, owner_id,
+  (SELECT u.name FROM users u WHERE u.id = owner_id) AS owner_name,
+  created_at, updated_at
 `;
 
 const KM_PER_DEGREE = 111.045;

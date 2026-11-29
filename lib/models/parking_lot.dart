@@ -57,6 +57,9 @@ class ParkingLot {
   final bool isActive;
   final bool isBookable;
   final String source;
+  /// Admin account that added this registered lot (null for mapped places).
+  final String? ownerId;
+  final String? ownerName;
   final DateTime createdAt;
   final DateTime? updatedAt;
 
@@ -81,6 +84,8 @@ class ParkingLot {
     this.isActive = true,
     this.isBookable = true,
     this.source = 'app',
+    this.ownerId,
+    this.ownerName,
     required this.createdAt,
     this.updatedAt,
   });

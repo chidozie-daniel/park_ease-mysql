@@ -249,6 +249,16 @@ class _LotCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
+              if (lot.ownerName != null)
+                Text(
+                  'Added by ${lot.ownerName}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFF6B7280),
+                    fontSize: 12,
+                  ),
+                ),
             ],
           ),
         ),

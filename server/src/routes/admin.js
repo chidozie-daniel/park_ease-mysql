@@ -24,6 +24,19 @@ function normalizeOptionalTime(value) {
   return `${formatClockTime(minutes)}:00`;
 }
 
+// Lots are admin-owned. The owner name is joined in so the admin screen can
+// show who added each lot, and the same fields are returned by user-facing
+// parking endpoints.
+const LOT_ADMIN_SELECT = `
+  SELECT pl.id, pl.name, pl.address, pl.latitude, pl.longitude, pl.type,
+         pl.total_slots, pl.available_slots, pl.hourly_rate, pl.daily_rate,
+         pl.description, pl.amenities, pl.status, pl.open_time, pl.close_time,
+         pl.image_url, pl.is_active, pl.owner_id, u.name AS owner_name,
+         pl.created_at, pl.updated_at
+  FROM parking_lots pl
+  LEFT JOIN users u ON u.id = pl.owner_id
+`;
+
 const router = express.Router();
 
 router.use(requireAuth, requireAdmin);
@@ -164,11 +177,7 @@ router.get(
   '/parking-lots',
   wrap(async (req, res) => {
     const [rows] = await db.query(
-      `SELECT id, name, address, latitude, longitude, type, total_slots, available_slots,
-              hourly_rate, daily_rate, description, amenities, status, open_time, close_time,
-              image_url,
-              is_active, created_at, updated_at
-       FROM parking_lots ORDER BY created_at DESC`
+      `${LOT_ADMIN_SELECT} ORDER BY pl.created_at DESC`
     );
     res.json({ data: camelizeKeys(rows) });
   })
@@ -193,8 +202,9 @@ router.post(
     await db.query(
       `INSERT INTO parking_lots
          (id, name, address, latitude, longitude, type, total_slots, available_slots,
-          hourly_rate, daily_rate, description, amenities, status, open_time, close_time)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          hourly_rate, daily_rate, description, amenities, status, open_time, close_time,
+          owner_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         String(name).trim(),
@@ -211,6 +221,7 @@ router.post(
         status || 'available',
         open === undefined ? null : open,
         close === undefined ? null : close,
+        req.user.id,
       ]
     );
 
@@ -222,14 +233,7 @@ router.post(
       );
     }
 
-    const [created] = await db.query(
-      `SELECT id, name, address, latitude, longitude, type, total_slots, available_slots,
-              hourly_rate, daily_rate, description, amenities, status, open_time, close_time,
-              image_url,
-              is_active, created_at, updated_at
-       FROM parking_lots WHERE id = ?`,
-      [id]
-    );
+    const [created] = await db.query(`${LOT_ADMIN_SELECT} WHERE pl.id = ?`, [id]);
     res.status(201).json({ data: camelizeKeys(created[0]) });
   })
 );
@@ -276,11 +280,7 @@ router.put(
     }
 
     const [rows] = await db.query(
-      `SELECT id, name, address, latitude, longitude, type, total_slots, available_slots,
-              hourly_rate, daily_rate, description, amenities, status, open_time, close_time,
-              image_url,
-              is_active, created_at, updated_at
-       FROM parking_lots WHERE id = ?`,
+      `${LOT_ADMIN_SELECT} WHERE pl.id = ?`,
       [req.params.id]
     );
     res.json({ data: camelizeKeys(rows[0]) });

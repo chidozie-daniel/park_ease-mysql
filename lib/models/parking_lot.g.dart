@@ -31,6 +31,8 @@ ParkingLot _$ParkingLotFromJson(Map<String, dynamic> json) => ParkingLot(
   isActive: json['isActive'] as bool? ?? true,
   isBookable: json['isBookable'] as bool? ?? true,
   source: json['source'] as String? ?? 'app',
+  ownerId: json['ownerId'] as String?,
+  ownerName: json['ownerName'] as String?,
   createdAt: DateTime.parse(json['createdAt'] as String),
   updatedAt: json['updatedAt'] == null
       ? null
@@ -59,6 +61,8 @@ Map<String, dynamic> _$ParkingLotToJson(ParkingLot instance) =>
       'isActive': instance.isActive,
       'isBookable': instance.isBookable,
       'source': instance.source,
+      'ownerId': instance.ownerId,
+      'ownerName': instance.ownerName,
       'createdAt': instance.createdAt.toIso8601String(),
       'updatedAt': instance.updatedAt?.toIso8601String(),
     };

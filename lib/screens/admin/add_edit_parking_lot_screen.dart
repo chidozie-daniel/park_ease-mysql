@@ -30,6 +30,7 @@ class _AddEditParkingLotScreenState extends State<AddEditParkingLotScreen> {
   final _amenities = TextEditingController();
   ParkingLotType _type = ParkingLotType.indoor;
   ParkingStatus _status = ParkingStatus.available;
+  String? _ownerName;
   bool _loading = false;
   bool _saving = false;
   String? _error;
@@ -64,6 +65,7 @@ class _AddEditParkingLotScreenState extends State<AddEditParkingLotScreen> {
       _amenities.text = lot.amenities.join(', ');
       _type = lot.type;
       _status = lot.status;
+      _ownerName = lot.ownerName;
     } catch (error) {
       _error = error is StateError
           ? error.message
@@ -139,6 +141,16 @@ class _AddEditParkingLotScreenState extends State<AddEditParkingLotScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(24),
                 children: [
+                  if (_isEditing)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        leading: const Icon(Icons.person_outline_rounded),
+                        title: const Text('Owner'),
+                        subtitle: Text(_ownerName ?? 'Unassigned'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
                   _field('Name', _name, required: true),
                   _field('Address', _address, required: true),
                   Row(

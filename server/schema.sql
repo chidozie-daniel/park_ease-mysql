@@ -42,9 +42,12 @@ CREATE TABLE IF NOT EXISTS parking_lots (
   close_time      TIME NULL,
   image_url       VARCHAR(500) NULL,
   is_active       TINYINT(1) NOT NULL DEFAULT 1,
+  owner_id        CHAR(36) NULL,
   created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX idx_lots_status (is_active, status)
+  INDEX idx_lots_status (is_active, status),
+  INDEX idx_lots_owner (owner_id),
+  CONSTRAINT fk_lots_owner FOREIGN KEY (owner_id) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS parking_slots (
@@ -255,3 +258,30 @@ SET @add_campaign_id_sql = IF(
 PREPARE add_campaign_id FROM @add_campaign_id_sql;
 EXECUTE add_campaign_id;
 DEALLOCATE PREPARE add_campaign_id;
+
+-- Safe upgrade for per-lot ownership. New lots record the admin who created
+-- them; existing lots are attributed to the oldest active admin so they do
+-- not appear unowned after the upgrade.
+SET @has_owner_id = (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'parking_lots'
+    AND COLUMN_NAME = 'owner_id'
+);
+SET @add_owner_sql = IF(
+  @has_owner_id = 0,
+  'ALTER TABLE parking_lots ADD COLUMN owner_id CHAR(36) NULL AFTER is_active, ADD INDEX idx_lots_owner (owner_id), ADD CONSTRAINT fk_parking_lots_owner FOREIGN KEY (owner_id) REFERENCES users (id) ON DELETE SET NULL',
+  'SELECT 1'
+);
+PREPARE add_owner FROM @add_owner_sql;
+EXECUTE add_owner;
+DEALLOCATE PREPARE add_owner;
+
+SET @backfill_owner_sql = IF(
+  @has_owner_id = 0,
+  'UPDATE parking_lots SET owner_id = (SELECT id FROM users WHERE role = ''admin'' AND is_active = 1 ORDER BY created_at ASC LIMIT 1) WHERE owner_id IS NULL',
+  'SELECT 1'
+);
+PREPARE backfill_owner FROM @backfill_owner_sql;
+EXECUTE backfill_owner;
+DEALLOCATE PREPARE backfill_owner;
