@@ -8,20 +8,23 @@ const { requireAuth, hashToken } = require('../middleware/auth');
 const { camelizeKeys } = require('../utils/camelize');
 const { sendEmail } = require('../utils/email');
 const { uuid, generateOtp, wrap } = require('../utils/helpers');
+const {
+  issueSession,
+  revokeRefreshToken,
+  rotateSession,
+} = require('../utils/sessionTokens');
+const {
+  devOtpFields,
+  isWithinCooldown,
+  loginBlockReason,
+} = require('../utils/otpPolicy');
 
 const router = express.Router();
 
 const USER_FIELDS = `
-  id, name, email, phone, profile_image, role, is_active, created_at, updated_at
+  id, name, email, phone, profile_image, role, is_active, email_verified,
+  created_at, updated_at
 `;
-
-function signToken(user) {
-  return jwt.sign(
-    { sub: user.id, role: user.role },
-    process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '30d' }
-  );
-}
 
 async function findUserByEmail(email) {
   const [rows] = await db.query(`SELECT ${USER_FIELDS} FROM users WHERE email = ?`, [email]);
@@ -47,6 +50,34 @@ async function isValidOtp(email, purpose, code) {
   const id = rows[0].id;
   await db.query(`UPDATE otps SET used = 1 WHERE id = ?`, [id]);
   return id;
+}
+
+async function latestOtpDate(email, purpose) {
+  const [rows] = await db.query(
+    `SELECT created_at FROM otps
+     WHERE email = ? AND purpose = ?
+     ORDER BY created_at DESC LIMIT 1`,
+    [email, purpose]
+  );
+  return rows.length ? rows[0].created_at : null;
+}
+
+async function sendVerificationCode(email, purpose) {
+  if (isWithinCooldown(await latestOtpDate(email, purpose))) {
+    throw new HttpError(429, 'Please wait 60 seconds before requesting another code');
+  }
+
+  const code = generateOtp();
+  await createOtp(email, purpose, code);
+  const subject = purpose === 'password_reset'
+    ? 'Your Park Ease password reset code'
+    : 'Your Park Ease verification code';
+  const emailResult = await sendEmail(
+    email,
+    subject,
+    `<p>Your code is <b>${code}</b>. It expires in 15 minutes.</p>`
+  );
+  return devOtpFields(emailResult, code);
 }
 
 router.post(
@@ -88,18 +119,13 @@ router.post(
       [uuid(), userRow.id, 'Explore parking spots near you and book instantly.']
     );
 
-    const code = generateOtp();
-    await createOtp(normalizedEmail, 'register', code);
-    const emailResult = await sendEmail(
-      normalizedEmail,
-      'Your Park Ease verification code',
-      `<p>Your verification code is <b>${code}</b>. It expires in 15 minutes.</p>`
-    );
+    const otpExtras = await sendVerificationCode(normalizedEmail, 'register');
 
     res.status(201).json({
       message: 'Registration successful. Verify your email to continue.',
       email: normalizedEmail,
-      ...(emailResult && emailResult.stub ? { devOtp: code } : {}),
+      requiresVerification: true,
+      ...otpExtras,
     });
   })
 );
@@ -117,7 +143,7 @@ router.post(
       [String(email).toLowerCase().trim()]
     );
     const row = rows[0];
-    if (!row || row.is_active !== 1) {
+    if (!row) {
       throw new HttpError(401, 'Invalid email or password');
     }
 
@@ -130,7 +156,38 @@ router.post(
       throw new HttpError(401, 'Invalid email or password');
     }
 
-    res.json({ token: signToken(row), user: camelizeKeys(row) });
+    const blockReason = loginBlockReason(row);
+    if (blockReason) {
+      throw new HttpError(
+        403,
+        'Please verify your email before signing in.',
+        { requiresVerification: blockReason === 'email_not_verified' }
+      );
+    }
+
+    const session = await issueSession(row);
+    res.json({ ...session, user: camelizeKeys(row) });
+  })
+);
+
+router.post(
+  '/refresh',
+  wrap(async (req, res) => {
+    const rotated = await rotateSession(req.body?.refreshToken);
+    if (!rotated) {
+      throw new HttpError(401, 'Invalid or expired refresh token');
+    }
+    const [rows] = await db.query(`SELECT ${USER_FIELDS} FROM users WHERE id = ?`, [
+      rotated.userId,
+    ]);
+    if (!rows.length || !rows[0].is_active) {
+      throw new HttpError(401, 'Invalid or expired session');
+    }
+    res.json({
+      token: rotated.token,
+      refreshToken: rotated.refreshToken,
+      user: camelizeKeys(rows[0]),
+    });
   })
 );
 
@@ -161,6 +218,7 @@ router.post(
        VALUES (?, ?, ?)`,
       [hashToken(req.token), req.user.id, expiresAt]
     );
+    await revokeRefreshToken(req.body?.refreshToken);
     res.json({ message: 'Logged out successfully' });
   })
 );
@@ -175,16 +233,10 @@ router.post(
 
     if (!otp) {
       const normalizedEmail = String(email).toLowerCase().trim();
-      const code = generateOtp();
-      await createOtp(normalizedEmail, 'register', code);
-      const emailResult = await sendEmail(
-        normalizedEmail,
-        'Your Park Ease verification code',
-        `<p>Your verification code is <b>${code}</b>. It expires in 15 minutes.</p>`
-      );
+      const otpExtras = await sendVerificationCode(normalizedEmail, 'register');
       return res.json({
         message: 'OTP sent successfully',
-        ...(emailResult && emailResult.stub ? { devOtp: code } : {}),
+        ...otpExtras,
       });
     }
 
@@ -201,10 +253,16 @@ router.post(
     if (!users.length || !users[0].is_active) {
       throw new HttpError(401, 'Invalid or expired session');
     }
+
+    await db.query(`UPDATE users SET email_verified = 1 WHERE id = ?`, [
+      users[0].id,
+    ]);
+    const verifiedUser = { ...users[0], email_verified: 1 };
+    const session = await issueSession(verifiedUser);
     res.json({
       message: 'OTP verified successfully',
-      token: signToken(users[0]),
-      user: camelizeKeys(users[0]),
+      ...session,
+      user: camelizeKeys(verifiedUser),
     });
   })
 );
@@ -219,21 +277,18 @@ router.post(
 
     const normalizedEmail = String(email).toLowerCase().trim();
     const user = await findUserByEmail(normalizedEmail);
-    if (!user) {
-      throw new HttpError(404, 'No account found with this email');
+
+    // Always return the same response so callers cannot enumerate accounts.
+    if (user) {
+      try {
+        await sendVerificationCode(normalizedEmail, 'password_reset');
+      } catch (error) {
+        if (error.status !== 429) throw error;
+      }
     }
 
-    const code = generateOtp();
-    await createOtp(normalizedEmail, 'password_reset', code);
-    const emailResult = await sendEmail(
-      normalizedEmail,
-      'Your Park Ease password reset code',
-      `<p>Your password reset code is <b>${code}</b>. It expires in 15 minutes.</p>`
-    );
-
     res.json({
-      message: 'Password reset code sent to your email',
-      ...(emailResult && emailResult.stub ? { devOtp: code } : {}),
+      message: 'If an account exists for this email, a reset code has been sent.',
     });
   })
 );

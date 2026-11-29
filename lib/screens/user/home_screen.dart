@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/routes.dart';
+import '../../models/offer.dart';
 import '../../models/parking_lot.dart';
 import '../../services/api_service.dart';
+import '../../services/offer_service.dart';
 import '../../services/parking_service.dart';
 import '../../utils/utils.dart';
 import '../../widgets/loading_indicator.dart';
@@ -95,14 +97,23 @@ class _HomeScreenState extends State<HomeScreen> {
                       Icons.local_offer_outlined,
                       () => _showOffers(context),
                     ),
+                    _buildAction(
+                      context,
+                      'Favorites',
+                      Icons.favorite_border_rounded,
+                      () => Navigator.pushNamed(context, AppRoutes.favorites),
+                    ),
                   ];
                   if (quickActionConstraints.maxWidth < 400) {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(spacing: 12, children: [actions[0], actions[1]]),
+                        Row(spacing: 12, children: actions.sublist(0, 3)),
                         const SizedBox(height: 12),
-                        Row(spacing: 12, children: [actions[2], actions[3]]),
+                        Row(spacing: 12, children: [
+                          ...actions.sublist(3),
+                          const Expanded(child: SizedBox()),
+                        ]),
                       ],
                     );
                   }
@@ -355,8 +366,44 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Offers'),
-        content: const Text(
-          'There are no active offers right now. Check back later.',
+        content: SizedBox(
+          width: double.maxFinite,
+          child: FutureBuilder<List<Offer>>(
+            future: OfferService().getOffers(),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                return Text(ApiService.describeError(snapshot.error ?? 'Unknown error'));
+              }
+              final offers = snapshot.data ?? [];
+              if (offers.isEmpty) {
+                return const Text(
+                  'There are no active offers right now. Check back later.',
+                );
+              }
+              return ListView.builder(
+                shrinkWrap: true,
+                itemCount: offers.length,
+                itemBuilder: (context, index) {
+                  final offer = offers[index];
+                  return ListTile(
+                    leading: const Icon(
+                      Icons.local_offer_outlined,
+                      color: Color(0xFF126E63),
+                    ),
+                    title: Text(offer.title),
+                    subtitle: Text(offer.description ?? offer.discountLabel),
+                    trailing: Text(
+                      offer.code,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
         ),
         actions: [
           TextButton(

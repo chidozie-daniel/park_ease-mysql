@@ -43,6 +43,33 @@ class _LoginScreenState extends State<LoginScreen> {
           (route) => false,
         );
       }
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      if (error.statusCode == 403) {
+        // Credentials were correct but the email is not verified yet.
+        Navigator.pushNamed(
+          context,
+          AppRoutes.otpVerification,
+          arguments: {
+            'email': _emailController.text.trim(),
+            'purpose': 'register',
+          },
+        );
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please verify your email to continue.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ApiService.describeError(error)),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

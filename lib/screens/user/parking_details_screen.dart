@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../app/routes.dart';
 import '../../models/parking_lot.dart';
 import '../../services/api_service.dart';
+import '../../services/favorites_service.dart';
 import '../../services/parking_service.dart';
 import '../../utils/utils.dart';
 import '../../widgets/loading_indicator.dart';
@@ -19,6 +21,7 @@ class ParkingDetailsScreen extends StatefulWidget {
 
 class _ParkingDetailsScreenState extends State<ParkingDetailsScreen> {
   final _parking = ParkingService();
+  final _favorites = FavoritesService();
   late Future<ParkingLot> _lot;
   bool _isFavorite = false;
 
@@ -26,6 +29,12 @@ class _ParkingDetailsScreenState extends State<ParkingDetailsScreen> {
   void initState() {
     super.initState();
     _lot = _parking.getParkingLot(widget.parkingLotId);
+    _loadFavorite();
+  }
+
+  Future<void> _loadFavorite() async {
+    final saved = await _favorites.isFavorite(widget.parkingLotId);
+    if (mounted) setState(() => _isFavorite = saved);
   }
 
   Future<void> _retry() async {
@@ -34,10 +43,31 @@ class _ParkingDetailsScreenState extends State<ParkingDetailsScreen> {
   }
 
   Future<void> _share(ParkingLot lot) async {
-    await Clipboard.setData(ClipboardData(text: '${lot.name}\n${lot.address}'));
+    final text = '${lot.name}\n${lot.address}';
+    var message = 'Parking details shared.';
+    try {
+      await SharePlus.instance.share(
+        ShareParams(text: text, subject: lot.name),
+      );
+    } catch (_) {
+      // Desktop targets may not expose a share sheet.
+      await Clipboard.setData(ClipboardData(text: text));
+      message = 'No share sheet available — details copied to clipboard.';
+    }
     if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _toggleFavorite() async {
+    final added = await _favorites.toggle(widget.parkingLotId);
+    if (!mounted) return;
+    setState(() => _isFavorite = added);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Parking details copied to clipboard.')),
+      SnackBar(
+        content: Text(
+          added ? 'Added to favorites.' : 'Removed from favorites.',
+        ),
+      ),
     );
   }
 
@@ -88,7 +118,7 @@ class _ParkingDetailsScreenState extends State<ParkingDetailsScreen> {
           title: Text(lot.name, maxLines: 1, overflow: TextOverflow.ellipsis),
           actions: [
             IconButton(
-              tooltip: 'Copy parking details',
+              tooltip: 'Share parking details',
               icon: const Icon(Icons.share_rounded),
               onPressed: () => _share(lot),
             ),
@@ -98,18 +128,7 @@ class _ParkingDetailsScreenState extends State<ParkingDetailsScreen> {
                 _isFavorite ? Icons.favorite : Icons.favorite_border_rounded,
                 color: _isFavorite ? Colors.red : null,
               ),
-              onPressed: () {
-                setState(() => _isFavorite = !_isFavorite);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      _isFavorite
-                          ? 'Added to favorites for this visit.'
-                          : 'Removed from favorites.',
-                    ),
-                  ),
-                );
-              },
+              onPressed: _toggleFavorite,
             ),
           ],
           flexibleSpace: FlexibleSpaceBar(
@@ -191,6 +210,14 @@ class _ParkingDetailsScreenState extends State<ParkingDetailsScreen> {
                 const SizedBox(height: 4),
                 Text('Daily rate: ${AppHelpers.formatPrice(lot.dailyRate!)}'),
               ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Icon(Icons.access_time_rounded, size: 18),
+                  const SizedBox(width: 8),
+                  Text('Hours: ${lot.operatingHoursLabel}'),
+                ],
+              ),
               if (lot.amenities.isNotEmpty) ...[
                 const Divider(height: 36),
                 Text(

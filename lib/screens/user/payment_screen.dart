@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/payment.dart';
 import '../../services/api_service.dart';
@@ -26,6 +27,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
   bool _isPaying = false;
   String? _error;
   Payment? _result;
+  String? _pendingPaymentId;
+  String? _checkoutMessage;
   late Future<List<Payment>> _history;
 
   @override
@@ -40,12 +43,55 @@ class _PaymentScreenState extends State<PaymentScreen> {
       _error = null;
     });
     try {
-      final payment = await _service.processPayment(
+      if (_method == PaymentMethod.cash) {
+        final payment = await _service.processPayment(
+          bookingId: widget.bookingId,
+          amount: widget.amount,
+          method: _method,
+        );
+        if (mounted) setState(() => _result = payment);
+        return;
+      }
+
+      final checkout = await _service.createCheckout(
         bookingId: widget.bookingId,
-        amount: widget.amount,
         method: _method,
       );
-      if (mounted) setState(() => _result = payment);
+      final uri = Uri.parse(checkout.checkoutUrl);
+      if (!await canLaunchUrl(uri) ||
+          !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        throw StateError('Could not open the payment page.');
+      }
+      if (mounted) {
+        setState(() {
+          _pendingPaymentId = checkout.paymentId;
+          _checkoutMessage =
+              'Complete the payment in your browser, then check its status.';
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = ApiService.describeError(error));
+    } finally {
+      if (mounted) setState(() => _isPaying = false);
+    }
+  }
+
+  Future<void> _checkPaymentStatus() async {
+    final paymentId = _pendingPaymentId;
+    if (paymentId == null) return;
+
+    setState(() {
+      _isPaying = true;
+      _error = null;
+    });
+    try {
+      final payment = await _service.getPayment(paymentId);
+      if (mounted) {
+        setState(() {
+          _result = payment;
+          _checkoutMessage = null;
+        });
+      }
     } catch (error) {
       if (mounted) setState(() => _error = ApiService.describeError(error));
     } finally {
@@ -92,25 +138,34 @@ class _PaymentScreenState extends State<PaymentScreen> {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 12),
-          for (final method in PaymentMethod.values)
-            Card(
-              color: Colors.white,
-              child: RadioListTile<PaymentMethod>(
-                value: method,
-                groupValue: _method,
-                onChanged: _result == null
-                    ? (value) => setState(() => _method = value!)
-                    : null,
-                title: Text(method.label),
-                secondary: Icon(_iconFor(method)),
+          AbsorbPointer(
+            absorbing: _result != null,
+            child: RadioGroup<PaymentMethod>(
+              groupValue: _method,
+              onChanged: (value) {
+                if (value != null) setState(() => _method = value);
+              },
+              child: Column(
+                children: [
+                  for (final method in PaymentMethod.values)
+                    Card(
+                      color: Colors.white,
+                      child: RadioListTile<PaymentMethod>(
+                        value: method,
+                        title: Text(method.label),
+                        secondary: Icon(_iconFor(method)),
+                      ),
+                    ),
+                ],
               ),
             ),
+          ),
           if (_method != PaymentMethod.cash)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
               child: Text(
-                'Card and online payments require a configured payment gateway. '
-                'You can submit a request, but it will remain pending until the gateway is connected.',
+                'Online payments open a secure Stripe checkout page. The app '
+                'shows the result only after Stripe confirms the payment.',
                 style: TextStyle(color: Colors.black54),
               ),
             ),
@@ -143,6 +198,26 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+            )
+          else if (_pendingPaymentId != null)
+            Column(
+              children: [
+                if (_checkoutMessage != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      _checkoutMessage!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.black54),
+                    ),
+                  ),
+                AppButton(
+                  label: 'Check payment status',
+                  isLoading: _isPaying,
+                  onPressed: _checkPaymentStatus,
+                  backgroundColor: const Color(0xFF126E63),
+                ),
+              ],
             )
           else
             AppButton(

@@ -15,6 +15,7 @@ class BookingService {
     required String vehicleId,
     required DateTime startTime,
     required DateTime endTime,
+    String? offerCode,
   }) async {
     final response = await _api.post(ApiConfig.bookings, {
       'parkingLotId': parkingLotId,
@@ -22,6 +23,7 @@ class BookingService {
       'vehicleId': vehicleId,
       'startTime': startTime.toIso8601String(),
       'endTime': endTime.toIso8601String(),
+      'offerCode': offerCode,
     });
     return Booking.fromJson(response['data'] as Map<String, dynamic>);
   }

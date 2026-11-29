@@ -67,17 +67,43 @@ class AdminService {
     return rows.cast<Map<String, dynamic>>();
   }
 
+  Future<Map<String, dynamic>> getBooking(String id) async {
+    final response = await _api.get('${ApiConfig.adminBookings}/$id');
+    return response['data'] as Map<String, dynamic>;
+  }
+
   Future<void> updateBookingStatus(String id, String status) async {
     await _api.put('${ApiConfig.adminBookings}/$id/status', {'status': status});
+  }
+
+  Future<List<Map<String, dynamic>>> getNotifications() async {
+    final response = await _api.get(ApiConfig.adminNotifications);
+    final rows = response['data'] as List<dynamic>? ?? const [];
+    return rows.cast<Map<String, dynamic>>();
   }
 
   Future<void> sendNotification({
     required String title,
     required String body,
   }) async {
-    await _api.post('/api/v1/admin/notifications', {
+    await _api.post(ApiConfig.adminNotifications, {
       'title': title,
       'body': body,
     });
+  }
+
+  Future<void> updateNotification(
+    String id, {
+    required String title,
+    required String body,
+  }) async {
+    await _api.put('${ApiConfig.adminNotifications}/$id', {
+      'title': title,
+      'body': body,
+    });
+  }
+
+  Future<void> deleteNotification(String id) async {
+    await _api.delete('${ApiConfig.adminNotifications}/$id');
   }
 }

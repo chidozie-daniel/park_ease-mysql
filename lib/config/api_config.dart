@@ -34,11 +34,15 @@ class ApiConfig {
   static const String parkingSlots = '/api/v1/parking/slots';
   static const String parkingSearch = '/api/v1/parking/search';
 
+  static const String offers = '/api/v1/offers';
+  static const String offersValidate = '/api/v1/offers/validate';
+
   static const String bookings = '/api/v1/bookings';
   static const String bookingsHistory = '/api/v1/bookings/history';
 
   static const String vehicles = '/api/v1/vehicles';
   static const String payments = '/api/v1/payments';
+  static const String paymentsCheckout = '/api/v1/payments/checkout';
   static const String paymentsHistory = '/api/v1/payments/history';
 
   static const String notifications = '/api/v1/notifications';
@@ -49,6 +53,7 @@ class ApiConfig {
   static const String adminParkingLots = '/api/v1/admin/parking-lots';
   static const String adminBookings = '/api/v1/admin/bookings';
   static const String adminReports = '/api/v1/admin/reports';
+  static const String adminNotifications = '/api/v1/admin/notifications';
 
   // Request timeouts
   static const Duration connectTimeout = Duration(seconds: 30);

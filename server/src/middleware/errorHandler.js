@@ -6,7 +6,10 @@ function notFound(req, res, next) {
 
 function errorHandler(err, req, res, next) {
   if (err instanceof HttpError) {
-    return res.status(err.status).json({ message: err.message });
+    return res.status(err.status).json({
+      message: err.message,
+      ...(err.details || {}),
+    });
   }
 
   console.error('[error]', err);

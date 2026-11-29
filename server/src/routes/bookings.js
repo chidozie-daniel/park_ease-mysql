@@ -6,6 +6,17 @@ const { HttpError } = require('../errors');
 const { requireAuth } = require('../middleware/auth');
 const { camelizeKeys } = require('../utils/camelize');
 const { uuid, wrap } = require('../utils/helpers');
+const { pushToUsers } = require('../utils/pushDelivery');
+const {
+  calculateBookingAmount,
+  validateBookingWindow,
+  validateOperatingHours,
+} = require('../utils/bookingRules');
+const {
+  calculateOfferDiscount,
+  normalizeCode,
+  validateOffer,
+} = require('../utils/offerRules');
 
 const router = express.Router();
 
@@ -13,6 +24,12 @@ const BOOKING_FIELDS = `
   id, user_id, parking_lot_id, parking_slot_id, vehicle_id,
   start_time, end_time, total_amount, discount_amount, status,
   qr_code, created_at, updated_at
+`;
+
+const REDEEMABLE_OFFER_FIELDS = `
+  id, code, title, discount_type, discount_value, min_amount,
+  max_discount, parking_lot_id, usage_limit, used_count,
+  valid_from, valid_until, is_active
 `;
 
 function generateQrCode(bookingId) {
@@ -31,8 +48,16 @@ router.post(
   '/',
   requireAuth,
   wrap(async (req, res) => {
-    const { parkingLotId, parkingSlotId, vehicleId, startTime, endTime } = req.body || {};
+    const {
+      parkingLotId,
+      parkingSlotId,
+      vehicleId,
+      startTime,
+      endTime,
+      offerCode,
+    } = req.body || {};
     const parkingSlot = parkingSlotId ? String(parkingSlotId) : null;
+    const code = normalizeCode(offerCode);
 
     if (!parkingLotId || !startTime || !endTime) {
       throw new HttpError(400, 'parkingLotId, startTime and endTime are required');
@@ -41,14 +66,12 @@ router.post(
       throw new HttpError(400, 'vehicleId is required');
     }
 
+    const windowError = validateBookingWindow(startTime, endTime);
+    if (windowError) {
+      throw new HttpError(400, windowError);
+    }
     const start = new Date(startTime);
     const end = new Date(endTime);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-      throw new HttpError(400, 'Invalid start or end time');
-    }
-    if (end <= start) {
-      throw new HttpError(400, 'End time must be after start time');
-    }
 
     const id = uuid();
     const qrCode = generateQrCode(id);
@@ -56,8 +79,16 @@ router.post(
     // Slot availability is checked and claimed under a row lock so two
     // concurrent requests cannot both reserve the last slot.
     await db.withTransaction(async (conn) => {
+      const [vehicleRows] = await conn.query(
+        `SELECT id FROM vehicles WHERE id = ? AND user_id = ?`,
+        [vehicleId, req.user.id]
+      );
+      if (!vehicleRows.length) {
+        throw new HttpError(400, 'Vehicle does not belong to you');
+      }
+
       const [lotRows] = await conn.query(
-        `SELECT name, hourly_rate, daily_rate
+        `SELECT name, hourly_rate, daily_rate, available_slots, open_time, close_time
          FROM parking_lots
          WHERE id = ? AND is_active = 1 AND status != 'closed'
          FOR UPDATE`,
@@ -68,15 +99,37 @@ router.post(
       }
       const lot = lotRows[0];
 
+      const hoursError = validateOperatingHours(lot, start, end);
+      if (hoursError) throw new HttpError(400, hoursError);
+
+      if (!parkingSlot && Number(lot.available_slots) <= 0) {
+        throw new HttpError(409, 'Parking lot is full');
+      }
+
+      let priceMultiplier = 1;
       if (parkingSlot) {
         const [slotRows] = await conn.query(
-          `SELECT id FROM parking_slots
+          `SELECT id, price_multiplier FROM parking_slots
            WHERE id = ? AND parking_lot_id = ? AND status = 'available'
            FOR UPDATE`,
           [parkingSlot, parkingLotId]
         );
         if (!slotRows.length) {
           throw new HttpError(409, 'Selected parking slot is no longer available');
+        }
+        priceMultiplier = slotRows[0].price_multiplier || 1;
+
+        const [overlaps] = await conn.query(
+          `SELECT id FROM bookings
+           WHERE parking_lot_id = ? AND parking_slot_id = ?
+             AND status IN ('pending', 'confirmed', 'checked_in')
+             AND start_time < ? AND end_time > ?
+           LIMIT 1`,
+          [parkingLotId, parkingSlot, end.toISOString().slice(0, 19).replace('T', ' '),
+            start.toISOString().slice(0, 19).replace('T', ' ')]
+        );
+        if (overlaps.length) {
+          throw new HttpError(409, 'Selected slot is already booked for this time');
         }
 
         const [slotUpdate] = await conn.query(
@@ -88,20 +141,34 @@ router.post(
         }
       }
 
-      const hours = (end - start) / (1000 * 60 * 60);
-      const hourlyRate = Number(lot.hourly_rate) || 0;
-      const dailyRate = lot.daily_rate ? Number(lot.daily_rate) : null;
-      let totalAmount = hours * hourlyRate;
-      if (dailyRate && hours >= 24) {
-        totalAmount = Math.ceil(hours / 24) * dailyRate;
+      const baseAmount = calculateBookingAmount({
+        hours: (end - start) / (1000 * 60 * 60),
+        hourlyRate: lot.hourly_rate,
+        dailyRate: lot.daily_rate,
+        priceMultiplier,
+      });
+
+      let discountAmount = 0;
+      if (code) {
+        const [offerRows] = await conn.query(
+          `SELECT ${REDEEMABLE_OFFER_FIELDS} FROM offers WHERE code = ? FOR UPDATE`,
+          [code]
+        );
+        const offer = offerRows[0];
+        const offerError = validateOffer(offer, {
+          amount: baseAmount,
+          parkingLotId,
+        });
+        if (offerError) throw new HttpError(400, offerError);
+        discountAmount = calculateOfferDiscount(offer, baseAmount);
       }
-      totalAmount = Math.round(totalAmount * 100) / 100;
+      const totalAmount = Math.round((baseAmount - discountAmount) * 100) / 100;
 
       await conn.query(
         `INSERT INTO bookings
            (id, user_id, parking_lot_id, parking_slot_id, vehicle_id,
-            start_time, end_time, total_amount, status, qr_code)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)`,
+            start_time, end_time, total_amount, discount_amount, status, qr_code)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)`,
         [
           id,
           req.user.id,
@@ -111,9 +178,17 @@ router.post(
           start.toISOString().slice(0, 19).replace('T', ' '),
           end.toISOString().slice(0, 19).replace('T', ' '),
           totalAmount,
+          discountAmount,
           qrCode,
         ]
       );
+
+      if (code) {
+        await conn.query(
+          `UPDATE offers SET used_count = used_count + 1 WHERE code = ?`,
+          [code]
+        );
+      }
 
       await conn.query(
         `UPDATE parking_lots
@@ -127,6 +202,11 @@ router.post(
          VALUES (?, ?, 'booking', 'Booking confirmed', ?)`,
         [uuid(), req.user.id, `Your booking at ${lot.name} is confirmed.`]
       );
+      await pushToUsers(conn, [req.user.id], {
+        title: 'Booking confirmed',
+        body: `Your booking at ${lot.name} is confirmed.`,
+        type: 'booking',
+      });
     });
 
     const [created] = await db.query(

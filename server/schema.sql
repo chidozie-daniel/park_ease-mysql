@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS users (
   profile_image VARCHAR(500) NULL,
   role          ENUM('user','admin') NOT NULL DEFAULT 'user',
   is_active     TINYINT(1) NOT NULL DEFAULT 1,
+  email_verified TINYINT(1) NOT NULL DEFAULT 0,
   push_token    VARCHAR(500) NULL,
   created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -37,6 +38,8 @@ CREATE TABLE IF NOT EXISTS parking_lots (
   description     TEXT NULL,
   amenities       JSON NULL,
   status          ENUM('available','full','closed') NOT NULL DEFAULT 'available',
+  open_time       TIME NULL,
+  close_time      TIME NULL,
   image_url       VARCHAR(500) NULL,
   is_active       TINYINT(1) NOT NULL DEFAULT 1,
   created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -109,6 +112,27 @@ CREATE TABLE IF NOT EXISTS payments (
   CONSTRAINT fk_payments_user FOREIGN KEY (user_id) REFERENCES users (id)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS offers (
+  id              CHAR(36) PRIMARY KEY,
+  code            VARCHAR(40) NOT NULL UNIQUE,
+  title           VARCHAR(150) NOT NULL,
+  description     TEXT NULL,
+  discount_type   ENUM('percentage','fixed') NOT NULL DEFAULT 'percentage',
+  discount_value  DECIMAL(10,2) NOT NULL,
+  min_amount      DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  max_discount    DECIMAL(10,2) NULL,
+  parking_lot_id  CHAR(36) NULL,
+  usage_limit     INT NULL,
+  used_count      INT NOT NULL DEFAULT 0,
+  valid_from      DATETIME NULL,
+  valid_until     DATETIME NULL,
+  is_active       TINYINT(1) NOT NULL DEFAULT 1,
+  created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_offers_active (is_active, valid_until),
+  CONSTRAINT fk_offers_lot FOREIGN KEY (parking_lot_id)
+    REFERENCES parking_lots (id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS notifications (
   id         CHAR(36) PRIMARY KEY,
   user_id    CHAR(36) NOT NULL,
@@ -117,8 +141,10 @@ CREATE TABLE IF NOT EXISTS notifications (
   body       TEXT NULL,
   is_read    TINYINT(1) NOT NULL DEFAULT 0,
   data       JSON NULL,
+  campaign_id CHAR(36) NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_notifications_user (user_id),
+  INDEX idx_notifications_campaign (campaign_id),
   CONSTRAINT fk_notifications_user FOREIGN KEY (user_id)
     REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
@@ -141,3 +167,91 @@ CREATE TABLE IF NOT EXISTS revoked_tokens (
   expires_at DATETIME NULL,
   INDEX idx_revoked_tokens_user (user_id)
 ) ENGINE=InnoDB;
+
+-- Refresh tokens are stored hashed and rotated on every use.
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+  id          CHAR(36) PRIMARY KEY,
+  user_id     CHAR(36) NOT NULL,
+  token_hash  CHAR(64) NOT NULL UNIQUE,
+  revoked     TINYINT(1) NOT NULL DEFAULT 0,
+  expires_at  DATETIME NOT NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_refresh_tokens_user (user_id),
+  CONSTRAINT fk_refresh_tokens_user FOREIGN KEY (user_id)
+    REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Safe upgrade for databases created before email verification existed.
+-- Existing users stay usable; newly registered users start unverified.
+SET @has_email_verified = (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'users'
+    AND COLUMN_NAME = 'email_verified'
+);
+SET @add_column_sql = IF(
+  @has_email_verified = 0,
+  'ALTER TABLE users ADD COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 0 AFTER is_active',
+  'SELECT 1'
+);
+PREPARE add_email_verified FROM @add_column_sql;
+EXECUTE add_email_verified;
+DEALLOCATE PREPARE add_email_verified;
+
+SET @backfill_sql = IF(
+  @has_email_verified = 0,
+  'UPDATE users SET email_verified = 1',
+  'SELECT 1'
+);
+PREPARE backfill_email_verified FROM @backfill_sql;
+EXECUTE backfill_email_verified;
+DEALLOCATE PREPARE backfill_email_verified;
+
+-- Safe upgrade for databases created before operating hours existed.
+-- NULL means the lot is open 24/7.
+SET @has_open_time = (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'parking_lots'
+    AND COLUMN_NAME = 'open_time'
+);
+SET @add_open_time_sql = IF(
+  @has_open_time = 0,
+  'ALTER TABLE parking_lots ADD COLUMN open_time TIME NULL AFTER status',
+  'SELECT 1'
+);
+PREPARE add_open_time FROM @add_open_time_sql;
+EXECUTE add_open_time;
+DEALLOCATE PREPARE add_open_time;
+
+SET @has_close_time = (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'parking_lots'
+    AND COLUMN_NAME = 'close_time'
+);
+SET @add_close_time_sql = IF(
+  @has_close_time = 0,
+  'ALTER TABLE parking_lots ADD COLUMN close_time TIME NULL AFTER open_time',
+  'SELECT 1'
+);
+PREPARE add_close_time FROM @add_close_time_sql;
+EXECUTE add_close_time;
+DEALLOCATE PREPARE add_close_time;
+
+-- Safe upgrade for databases created before broadcast campaigns existed.
+-- A NULL campaign_id means a personal notification (booking, payment, reminder).
+SET @has_campaign_id = (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'notifications'
+    AND COLUMN_NAME = 'campaign_id'
+);
+SET @add_campaign_id_sql = IF(
+  @has_campaign_id = 0,
+  'ALTER TABLE notifications ADD COLUMN campaign_id CHAR(36) NULL AFTER data, ADD INDEX idx_notifications_campaign (campaign_id)',
+  'SELECT 1'
+);
+PREPARE add_campaign_id FROM @add_campaign_id_sql;
+EXECUTE add_campaign_id;
+DEALLOCATE PREPARE add_campaign_id;

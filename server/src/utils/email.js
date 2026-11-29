@@ -16,7 +16,11 @@ if (process.env.SMTP_HOST) {
 
 async function sendEmail(to, subject, html) {
   if (!transporter) {
-    console.log(`\n[email-stub] to=${to} subject="${subject}"\n${html}\n`);
+    if (process.env.NODE_ENV === 'production' &&
+        process.env.ALLOW_STUB_EMAIL !== 'true') {
+      throw new Error('SMTP is not configured; refusing to silently drop email');
+    }
+    console.warn(`\n[email-stub] to=${to} subject="${subject}"\n${html}\n`);
     return { stub: true };
   }
   return transporter.sendMail({

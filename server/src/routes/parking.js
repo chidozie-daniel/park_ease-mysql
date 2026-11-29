@@ -10,8 +10,8 @@ const router = express.Router();
 
 const LOT_FIELDS = `
   id, name, address, latitude, longitude, type, total_slots, available_slots,
-  hourly_rate, daily_rate, description, amenities, status, image_url,
-  is_active, created_at, updated_at
+  hourly_rate, daily_rate, description, amenities, status, open_time, close_time,
+  image_url, is_active, created_at, updated_at
 `;
 
 const KM_PER_DEGREE = 111.045;
@@ -19,6 +19,20 @@ const OSM_CACHE_TTL_MS = 300_000;
 const OSM_MAX_RESULTS = 40;
 const osmCache = new Map();
 let nextNominatimRequestAt = 0;
+
+/** Adds server-computed occupancy figures to an already-camelized lot. */
+function addOccupancy(shaped) {
+  const total = Number(shaped.totalSlots) || 0;
+  const available = Number(shaped.availableSlots) || 0;
+  const round = (value) => Math.round(value * 1000) / 1000;
+  return {
+    ...shaped,
+    occupancyRate: total > 0 ? round((total - available) / total) : 0,
+    availabilityRate: total > 0 ? round(available / total) : 0,
+  };
+}
+
+const lotResponse = (lot) => addOccupancy(camelizeKeys(lot));
 
 function parkingAddress(tags, latitude, longitude) {
   if (tags['addr:full']) return tags['addr:full'];
@@ -86,6 +100,8 @@ function mapOsmParking(element) {
     source: 'openstreetmap',
     createdAt: new Date(0).toISOString(),
     updatedAt: null,
+    occupancyRate: 0,
+    availabilityRate: 0,
   };
 }
 
@@ -236,7 +252,10 @@ router.get(
 
       let lots = result.map((lot) => {
         const { distance_km: distanceKm, ...rest } = lot;
-        return { ...camelizeKeys(rest), distanceKm: Math.round(distanceKm * 100) / 100 };
+        return addOccupancy({
+          ...camelizeKeys(rest),
+          distanceKm: Math.round(distanceKm * 100) / 100,
+        });
       });
 
       const warnings = [];
@@ -293,7 +312,7 @@ router.get(
          ORDER BY name ASC`,
         [term, term]
       );
-      return res.json({ data: camelizeKeys(result) });
+      return res.json({ data: result.map(lotResponse) });
     }
 
     const [result] = await db.query(
@@ -301,7 +320,7 @@ router.get(
        WHERE is_active = 1 AND status != 'closed'
        ORDER BY name ASC`
     );
-    res.json({ data: camelizeKeys(result) });
+    res.json({ data: result.map(lotResponse) });
   })
 );
 
@@ -316,7 +335,7 @@ router.get(
     if (!rows.length) {
       throw new HttpError(404, 'Parking lot not found');
     }
-    res.json({ data: camelizeKeys(rows[0]) });
+    res.json({ data: lotResponse(rows[0]) });
   })
 );
 

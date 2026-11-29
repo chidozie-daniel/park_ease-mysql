@@ -4,6 +4,7 @@ import '../../app/routes.dart';
 import '../../models/vehicle.dart';
 import '../../services/api_service.dart';
 import '../../services/booking_service.dart';
+import '../../services/offer_service.dart';
 import '../../services/vehicle_service.dart';
 import '../../utils/utils.dart';
 import '../../widgets/app_button.dart';
@@ -27,6 +28,8 @@ class BookingFormScreen extends StatefulWidget {
 class _BookingFormScreenState extends State<BookingFormScreen> {
   final _bookingService = BookingService();
   final _vehicleService = VehicleService();
+  final _offerService = OfferService();
+  final _offerController = TextEditingController();
 
   List<Vehicle> _vehicles = [];
   bool _loadingVehicles = true;
@@ -39,10 +42,45 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
   bool _isBooking = false;
   String? _bookingError;
 
+  bool _checkingOffer = false;
+  String? _appliedOfferTitle;
+  String? _offerError;
+
   @override
   void initState() {
     super.initState();
     _loadVehicles();
+  }
+
+  @override
+  void dispose() {
+    _offerController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _applyOffer() async {
+    final code = _offerController.text.trim();
+    if (code.isEmpty) {
+      setState(() => _offerError = 'Enter an offer code first');
+      return;
+    }
+    setState(() {
+      _checkingOffer = true;
+      _offerError = null;
+    });
+    try {
+      final offer = await _offerService.validateOffer(code);
+      if (mounted) setState(() => _appliedOfferTitle = offer.title);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _appliedOfferTitle = null;
+          _offerError = ApiService.describeError(e);
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _checkingOffer = false);
+    }
   }
 
   Future<void> _loadVehicles() async {
@@ -125,6 +163,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
         vehicleId: _selectedVehicle!.id,
         startTime: _startTime,
         endTime: _endTime,
+        offerCode: _appliedOfferTitle == null ? null : _offerController.text.trim(),
       );
       if (mounted) {
         Navigator.pushReplacementNamed(
@@ -224,6 +263,59 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
               ],
             ),
           ),
+
+          const SizedBox(height: 20),
+
+          // ── Offer code ────────────────────────────────────────────
+          _sectionTitle('Offer code (optional)'),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _offerController,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    hintText: 'e.g. WELCOME15',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  onChanged: (_) {
+                    if (_appliedOfferTitle != null || _offerError != null) {
+                      setState(() {
+                        _appliedOfferTitle = null;
+                        _offerError = null;
+                      });
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: _checkingOffer ? null : _applyOffer,
+                child: Text(_checkingOffer ? 'Checking' : 'Apply'),
+              ),
+            ],
+          ),
+          if (_appliedOfferTitle != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'Applied: $_appliedOfferTitle',
+                style: const TextStyle(
+                  color: Color(0xFF126E63),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          if (_offerError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _offerError!,
+                style: const TextStyle(color: Colors.red),
+              ),
+            ),
 
           if (_bookingError != null) ...[
             const SizedBox(height: 16),

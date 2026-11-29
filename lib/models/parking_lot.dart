@@ -44,11 +44,15 @@ class ParkingLot {
   final ParkingLotType type;
   final int totalSlots;
   final int availableSlots;
+  @JsonKey(name: 'occupancyRate')
+  final double? serverOccupancyRate;
   final double hourlyRate;
   final double? dailyRate;
   final String? description;
   final List<String> amenities;
   final ParkingStatus status;
+  final String? openTime;
+  final String? closeTime;
   final String? imageUrl;
   final bool isActive;
   final bool isBookable;
@@ -65,11 +69,14 @@ class ParkingLot {
     required this.type,
     required this.totalSlots,
     required this.availableSlots,
+    this.serverOccupancyRate,
     required this.hourlyRate,
     this.dailyRate,
     this.description,
     this.amenities = const [],
     this.status = ParkingStatus.available,
+    this.openTime,
+    this.closeTime,
     this.imageUrl,
     this.isActive = true,
     this.isBookable = true,
@@ -82,6 +89,17 @@ class ParkingLot {
       _$ParkingLotFromJson(json);
   Map<String, dynamic> json() => _$ParkingLotToJson(this);
 
+  /// Fraction of occupied slots, preferring the server-computed value.
   double get occupancyRate =>
+      serverOccupancyRate ??
+      (totalSlots > 0 ? (totalSlots - availableSlots) / totalSlots : 0.0);
+
+  double get availabilityRate =>
       totalSlots > 0 ? availableSlots / totalSlots : 0.0;
+
+  String get operatingHoursLabel {
+    if (openTime == null || closeTime == null) return 'Open 24 hours';
+    String short(String value) => value.length >= 5 ? value.substring(0, 5) : value;
+    return '${short(openTime!)} – ${short(closeTime!)}';
+  }
 }

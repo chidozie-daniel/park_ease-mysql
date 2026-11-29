@@ -22,6 +22,7 @@ class AuthService {
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
+    _api.setRefreshHandler(refreshSession);
     _token = _prefs.getString(ApiConfig.tokenKey);
     if (_token != null) {
       _api.setToken(_token!);
@@ -45,7 +46,9 @@ class AuthService {
         await _saveUser(User.fromJson(userData));
       }
     } on ApiException catch (error) {
-      if (error.statusCode == 401 || error.statusCode == 403) {
+      if (error.statusCode == 401) {
+        if (!await refreshSession()) await _clearAuth();
+      } else if (error.statusCode == 403) {
         await _clearAuth();
       }
     } catch (error) {
@@ -71,8 +74,31 @@ class AuthService {
     _token = null;
     _currentUser = null;
     await _prefs.remove(ApiConfig.tokenKey);
+    await _prefs.remove(ApiConfig.refreshTokenKey);
     await _prefs.remove(ApiConfig.userKey);
     _api.clearToken();
+  }
+
+  /// Exchanges the stored refresh token for a new session. Returns false when
+  /// no token is stored or the server rejects it.
+  Future<bool> refreshSession() async {
+    final refreshToken = _prefs.getString(ApiConfig.refreshTokenKey);
+    if (refreshToken == null || refreshToken.isEmpty) return false;
+    try {
+      final response = await _api.post(
+        ApiConfig.authRefresh,
+        {'refreshToken': refreshToken},
+        requireAuth: false,
+      );
+      await _saveSession(response);
+      return true;
+    } on ApiException catch (error) {
+      if (error.statusCode == 401) await _clearAuth();
+      return false;
+    } catch (_) {
+      // Network failure: keep the cached session so the user can retry.
+      return false;
+    }
   }
 
   Future<Map<String, dynamic>> login(String email, String password) async {
@@ -133,12 +159,18 @@ class AuthService {
 
     final user = User.fromJson(userData);
     await _saveToken(token);
+    final refreshToken = response['refreshToken'];
+    if (refreshToken is String && refreshToken.isNotEmpty) {
+      await _prefs.setString(ApiConfig.refreshTokenKey, refreshToken);
+    }
     await _saveUser(user);
   }
 
   Future<void> logout() async {
     try {
-      await _api.post(ApiConfig.authLogout, {});
+      await _api.post(ApiConfig.authLogout, {
+        'refreshToken': _prefs.getString(ApiConfig.refreshTokenKey) ?? '',
+      });
     } catch (error) {
       debugPrint('Server logout failed: $error');
     } finally {

@@ -25,13 +25,7 @@ class _AdminBookingDetailsScreenState extends State<AdminBookingDetailsScreen> {
     _booking = _load();
   }
 
-  Future<Map<String, dynamic>> _load() async {
-    final bookings = await _service.getBookings();
-    return bookings.firstWhere(
-      (item) => item['id'] == widget.bookingId,
-      orElse: () => throw ApiException('Booking not found.', 404),
-    );
-  }
+  Future<Map<String, dynamic>> _load() => _service.getBooking(widget.bookingId);
 
   Future<void> _changeStatus(String status) async {
     final action = status == 'cancelled' ? 'cancel this booking' : 'check out';
@@ -108,6 +102,19 @@ class _AdminBookingDetailsScreenState extends State<AdminBookingDetailsScreen> {
     final status = booking['status'] as String? ?? '';
     final canCancel = ['pending', 'confirmed', 'checked_in'].contains(status);
     final canCheckOut = status == 'checked_in';
+    String joined(List<Object?> values) {
+      final parts = values.where((value) => value != null && value != '');
+      return parts.isEmpty ? '—' : parts.join(' ');
+    }
+    final slotLabel = joined([
+      booking['slotNumber'],
+      booking['slotType']?.toString().replaceAll('_', ' '),
+    ]);
+    final vehicleLabel = joined([
+      booking['brand'],
+      booking['model'],
+      booking['licensePlate'],
+    ]);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -130,15 +137,30 @@ class _AdminBookingDetailsScreenState extends State<AdminBookingDetailsScreen> {
                 const Divider(height: 32),
                 _row('Customer', booking['userName']),
                 _row('Email', booking['userEmail']),
+                _row('Phone', booking['userPhone']),
                 _row('Parking Lot', booking['lotName']),
-                _row('Slot', booking['parkingSlotId']),
-                _row('Vehicle ID', booking['vehicleId']),
+                _row('Address', booking['lotAddress']),
+                _row('Slot', slotLabel),
+                _row('Vehicle', vehicleLabel),
                 _row('Start', _date(booking['startTime'])),
                 _row('End', _date(booking['endTime'])),
+                if (((booking['discountAmount'] as num?) ?? 0) > 0)
+                  _row(
+                    'Discount',
+                    'Rs ${((booking['discountAmount'] as num?) ?? 0).toStringAsFixed(2)}',
+                  ),
                 _row(
                   'Amount',
                   'Rs ${((booking['totalAmount'] as num?) ?? 0).toStringAsFixed(2)}',
                 ),
+                if (booking['paymentId'] != null) ...[
+                  _row(
+                    'Payment',
+                    '${_label((booking['paymentStatus'] as String?) ?? '')}'
+                    ' · ${_label((booking['paymentMethod'] as String?) ?? '')}',
+                  ),
+                  _row('Transaction', booking['transactionId']),
+                ],
                 _row('Status', _label(status)),
               ],
             ),

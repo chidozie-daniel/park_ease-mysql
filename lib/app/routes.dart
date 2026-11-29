@@ -11,6 +11,7 @@ import '../screens/user/home_screen.dart';
 import '../screens/user/search_parking_screen.dart';
 import '../screens/user/parking_results_screen.dart';
 import '../screens/user/parking_details_screen.dart';
+import '../screens/user/favorites_screen.dart';
 import '../screens/user/select_slot_screen.dart';
 import '../screens/user/navigate_parking_screen.dart';
 import '../screens/user/booking_confirmation_screen.dart';
@@ -50,6 +51,7 @@ abstract final class AppRoutes {
   static const searchParking = '/search-parking';
   static const parkingResults = '/parking-results';
   static const parkingDetails = '/parking-details';
+  static const favorites = '/favorites';
   static const selectSlot = '/select-slot';
   static const bookingForm = '/booking-form';
   static const navigateParking = '/navigate-parking';
@@ -119,6 +121,8 @@ abstract final class AppRoutes {
         return _route(
           ParkingDetailsScreen(parkingLotId: args?['parkingLotId'] ?? ''),
         );
+      case favorites:
+        return _route(const FavoritesScreen());
       case selectSlot:
         final args = settings.arguments as Map<String, dynamic>?;
         return _route(
