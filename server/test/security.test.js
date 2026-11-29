@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const {
   allowedOrigins,
+  isOriginAllowed,
   assertSecureConfig,
   configProblems,
 } = require('../src/config/security');
@@ -50,6 +51,29 @@ test('CORS origins come from configuration, with local defaults in development',
     const origins = allowedOrigins();
     assert.equal(origins.has('http://localhost:3000'), false);
     assert.equal(origins.has('https://app.example.com'), true);
+  });
+});
+
+test('development allows any localhost port, production does not', () => {
+  withEnv({
+    NODE_ENV: 'development',
+    CLIENT_ORIGINS: '',
+    APP_BASE_URL: '',
+  }, () => {
+    assert.equal(isOriginAllowed('http://localhost:54321'), true);
+    assert.equal(isOriginAllowed('http://127.0.0.1:12345'), true);
+    assert.equal(isOriginAllowed('http://localhost:3000'), true);
+    assert.equal(isOriginAllowed(null), true);
+    assert.equal(isOriginAllowed('https://evil.example.com'), false);
+  });
+
+  withEnv({
+    NODE_ENV: 'production',
+    CLIENT_ORIGINS: 'https://app.example.com',
+    APP_BASE_URL: '',
+  }, () => {
+    assert.equal(isOriginAllowed('https://app.example.com'), true);
+    assert.equal(isOriginAllowed('http://localhost:54321'), false);
   });
 });
 

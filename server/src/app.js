@@ -3,7 +3,7 @@ const cors = require('cors');
 
 const { HttpError } = require('./errors');
 const { errorHandler, notFound } = require('./middleware/errorHandler');
-const { allowedOrigins } = require('./config/security');
+const { isOriginAllowed } = require('./config/security');
 const {
   authLimiter,
   loginLimiter,
@@ -12,12 +12,12 @@ const {
 
 const app = express();
 
-const origins = allowedOrigins();
 app.use(cors({
   origin(origin, callback) {
     // Requests without an Origin header (mobile apps, curl, server-to-server)
-    // are not subject to browser CORS rules.
-    if (!origin || origins.has(origin)) return callback(null, true);
+    // are not subject to browser CORS rules. In development any localhost
+    // port is allowed so Flutter web can use its random dev-server port.
+    if (isOriginAllowed(origin)) return callback(null, true);
     return callback(new HttpError(403, 'Origin not allowed by CORS'));
   },
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],

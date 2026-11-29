@@ -21,6 +21,16 @@ function allowedOrigins() {
   return new Set(origins);
 }
 
+const LOCAL_DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
+/** Strict in production; any local dev port is allowed otherwise. */
+function isOriginAllowed(origin) {
+  if (!origin) return true; // mobile apps, curl, server-to-server
+  if (allowedOrigins().has(origin)) return true;
+  return process.env.NODE_ENV !== 'production' &&
+    LOCAL_DEV_ORIGIN.test(origin);
+}
+
 /**
  * Fail fast on configuration that would be unsafe in production. Kept as a
  * pure function so it can be unit tested without starting the server.
@@ -56,6 +66,7 @@ function assertSecureConfig() {
 
 module.exports = {
   allowedOrigins,
+  isOriginAllowed,
   assertSecureConfig,
   configProblems,
 };

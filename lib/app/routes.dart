@@ -112,7 +112,10 @@ abstract final class AppRoutes {
       case home:
         return _route(const HomeScreen());
       case searchParking:
-        return _route(const SearchParkingScreen());
+        final args = settings.arguments as Map<String, dynamic>?;
+        return _route(
+          SearchParkingScreen(query: args?['query'] ?? ''),
+        );
       case parkingResults:
         final args = settings.arguments as Map<String, dynamic>?;
         return _route(ParkingResultsScreen(query: args?['query'] ?? ''));
@@ -210,12 +213,14 @@ abstract final class AppRoutes {
 
   static PageRoute _route(Widget screen) {
     return PageRouteBuilder(
+      transitionDuration: const Duration(milliseconds: 550),
+      reverseTransitionDuration: const Duration(milliseconds: 350),
       pageBuilder: (context, animation, secondaryAnimation) => screen,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        var begin = const Offset(1.0, 0.0);
-        var end = Offset.zero;
-        var curve = Curves.ease;
-        var tween = Tween(
+        const begin = Offset(1.0, 0.0);
+        const end = Offset.zero;
+        const curve = Curves.easeOutCubic;
+        final tween = Tween(
           begin: begin,
           end: end,
         ).chain(CurveTween(curve: curve));

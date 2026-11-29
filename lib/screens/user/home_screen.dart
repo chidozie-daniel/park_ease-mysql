@@ -82,8 +82,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       context,
                       'Find Parking',
                       Icons.local_parking_outlined,
-                      () =>
-                          Navigator.pushNamed(context, AppRoutes.searchParking),
+                      () => Navigator.pushNamed(
+                        context,
+                        AppRoutes.parkingResults,
+                        arguments: {'query': ''},
+                      ),
                     ),
                     _buildAction(
                       context,
@@ -173,9 +176,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       action: TextButton(
                         onPressed: () => Navigator.pushNamed(
                           context,
-                          AppRoutes.searchParking,
+                          AppRoutes.parkingResults,
+                          arguments: {'query': ''},
                         ),
-                        child: const Text('Search on map'),
+                        child: const Text('Browse parking'),
                       ),
                     );
                   }
@@ -233,10 +237,13 @@ class _HomeScreenState extends State<HomeScreen> {
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
-              onPressed: () =>
-                  Navigator.pushNamed(context, AppRoutes.searchParking),
+              onPressed: () => Navigator.pushNamed(
+                context,
+                AppRoutes.parkingResults,
+                arguments: {'query': ''},
+              ),
               icon: const Icon(Icons.search_rounded),
-              label: const Text('Search locations'),
+              label: const Text('Browse registered parking'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF9894BD),
                 foregroundColor: Colors.white,
@@ -413,7 +420,11 @@ class _HomeScreenState extends State<HomeScreen> {
           TextButton(
             onPressed: () {
               Navigator.pop(context);
-              Navigator.pushNamed(context, AppRoutes.searchParking);
+              Navigator.pushNamed(
+                context,
+                AppRoutes.parkingResults,
+                arguments: {'query': ''},
+              );
             },
             child: const Text('Find Parking'),
           ),

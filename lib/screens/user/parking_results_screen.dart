@@ -18,17 +18,28 @@ class ParkingResultsScreen extends StatefulWidget {
 
 class _ParkingResultsScreenState extends State<ParkingResultsScreen> {
   final _parking = ParkingService();
+  final _searchController = TextEditingController();
+
+  late String _query;
   late Future<List<ParkingLot>> _lots;
   bool _sortByPrice = false;
 
   @override
   void initState() {
     super.initState();
+    _query = widget.query;
+    _searchController.text = _query;
     _lots = _loadLots();
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   Future<List<ParkingLot>> _loadLots() {
-    final query = widget.query.trim();
+    final query = _query.trim();
     return query.isEmpty
         ? _parking.getAllLots()
         : _parking.searchParking(query);
@@ -40,12 +51,40 @@ class _ParkingResultsScreenState extends State<ParkingResultsScreen> {
     await request;
   }
 
+  void _applySearch() {
+    final query = _searchController.text.trim();
+    FocusScope.of(context).unfocus();
+    if (query == _query.trim()) return;
+    setState(() {
+      _query = query;
+      _lots = _loadLots();
+    });
+  }
+
+  /// The map is an alternative to the list, not the only way to find parking.
+  /// The current query is carried over so the map opens on the same search.
+  void _openMap() {
+    Navigator.pushNamed(
+      context,
+      AppRoutes.searchParking,
+      arguments: {'query': _query.trim()},
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.query.isEmpty ? 'All Parking' : widget.query),
+        title: Text(
+          _query.isEmpty ? 'Available Parking' : _query,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
+          IconButton(
+            tooltip: 'View on map',
+            icon: const Icon(Icons.map_outlined),
+            onPressed: _openMap,
+          ),
           IconButton(
             tooltip: _sortByPrice ? 'Sort by availability' : 'Sort by price',
             icon: const Icon(Icons.filter_list_rounded),
@@ -53,63 +92,120 @@ class _ParkingResultsScreenState extends State<ParkingResultsScreen> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: FutureBuilder<List<ParkingLot>>(
-          future: _lots,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: LoadingIndicator());
-            }
-            if (snapshot.hasError) {
-              return _Message(
-                icon: Icons.cloud_off_rounded,
-                message: ApiService.describeError(snapshot.error!),
-                action: TextButton(
-                  onPressed: _refresh,
-                  child: const Text('Try again'),
-                ),
-              );
-            }
-            final lots = [...?snapshot.data];
-            if (_sortByPrice) {
-              lots.sort((a, b) => a.hourlyRate.compareTo(b.hourlyRate));
-            } else {
-              lots.sort((a, b) => b.availableSlots.compareTo(a.availableSlots));
-            }
-            if (lots.isEmpty) {
-              return _Message(
-                icon: Icons.local_parking_outlined,
-                message: widget.query.isEmpty
-                    ? 'No parking locations are available yet.'
-                    : 'No parking locations matched "${widget.query}".',
-                action: TextButton.icon(
-                  onPressed: () =>
-                      Navigator.pushNamed(context, AppRoutes.searchParking),
-                  icon: const Icon(Icons.map_outlined),
-                  label: const Text('Search on map'),
-                ),
-              );
-            }
-            return ListView.separated(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
-              itemCount: lots.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                final lot = lots[index];
-                return _LotCard(
-                  lot: lot,
-                  onTap: () => Navigator.pushNamed(
-                    context,
-                    AppRoutes.parkingDetails,
-                    arguments: {'parkingLotId': lot.id},
+      body: Column(
+        children: [
+          _buildSearchBar(),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _refresh,
+              child: FutureBuilder<List<ParkingLot>>(
+                future: _lots,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: LoadingIndicator());
+                  }
+                  if (snapshot.hasError) {
+                    return _Message(
+                      icon: Icons.cloud_off_rounded,
+                      message: ApiService.describeError(snapshot.error!),
+                      action: TextButton(
+                        onPressed: _refresh,
+                        child: const Text('Try again'),
+                      ),
+                    );
+                  }
+                  final lots = [...?snapshot.data];
+                  if (_sortByPrice) {
+                    lots.sort((a, b) => a.hourlyRate.compareTo(b.hourlyRate));
+                  } else {
+                    lots.sort(
+                      (a, b) => b.availableSlots.compareTo(a.availableSlots),
+                    );
+                  }
+                  if (lots.isEmpty) {
+                    return _Message(
+                      icon: Icons.local_parking_outlined,
+                      message: _query.isEmpty
+                          ? 'No parking locations are available yet.'
+                          : 'No registered parking matched "$_query".',
+                      action: TextButton.icon(
+                        onPressed: _openMap,
+                        icon: const Icon(Icons.map_outlined),
+                        label: const Text('Search on map instead'),
+                      ),
+                    );
+                  }
+                  return ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    itemCount: lots.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      final lot = lots[index];
+                      return _LotCard(
+                        lot: lot,
+                        onTap: () => Navigator.pushNamed(
+                          context,
+                          AppRoutes.parkingDetails,
+                          arguments: {'parkingLotId': lot.id},
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSearchBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _applySearch(),
+                  decoration: InputDecoration(
+                    hintText: 'Search registered parking',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
                   ),
-                );
-              },
-            );
-          },
-        ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: 'Search',
+                onPressed: _applySearch,
+                icon: const Icon(Icons.search_rounded),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          OutlinedButton.icon(
+            onPressed: _openMap,
+            icon: const Icon(Icons.map_outlined, size: 18),
+            label: const Text('Prefer the map? Find parking by location'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF9894BD),
+              side: const BorderSide(color: Color(0xFF9894BD)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -175,7 +271,7 @@ class _Message extends StatelessWidget {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
-        const SizedBox(height: 120),
+        const SizedBox(height: 80),
         Icon(icon, size: 64, color: Colors.black38),
         const SizedBox(height: 16),
         Padding(

@@ -11,7 +11,11 @@ import '../../utils/utils.dart';
 import '../../widgets/loading_indicator.dart';
 
 class SearchParkingScreen extends StatefulWidget {
-  const SearchParkingScreen({super.key});
+  /// Optional search carried over from the parking list. When provided, the
+  /// map opens already filtered and framed on the matching results.
+  final String query;
+
+  const SearchParkingScreen({super.key, this.query = ''});
 
   @override
   State<SearchParkingScreen> createState() => _SearchParkingScreenState();
@@ -36,6 +40,7 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
   @override
   void initState() {
     super.initState();
+    _controller.text = widget.query;
     _determinePosition();
   }
 
@@ -52,19 +57,24 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
 
   Future<void> _determinePosition() async {
     final position = await _getCurrentPosition();
-    if (position == null || !mounted) return;
+    if (!mounted) return;
+
+    // With no location, a query from the list still has to run as a text
+    // search, otherwise the map would open empty with the query sitting in
+    // the search bar.
+    if (position == null) {
+      if (_controller.text.trim().isNotEmpty) _search();
+      return;
+    }
 
     setState(() {
       _myLocation = ll.LatLng(position.latitude, position.longitude);
     });
 
     if (!mounted) return;
-    final query = _controller.text.trim();
-    if (query.isEmpty) {
-      _searchNearby(_myLocation!.latitude, _myLocation!.longitude);
-    } else {
-      _mapController.move(_myLocation!, _defaultZoom);
-    }
+    // A query passed from the list (or typed before location resolved) must
+    // actually run the search instead of just panning to the user.
+    _search();
   }
 
   Future<Position?> _getCurrentPosition() async {
@@ -208,21 +218,30 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
     }
   }
 
+  /// Frames the camera on the returned results. When a search is active the
+  /// user's own location is excluded, otherwise a distant search would be
+  /// zoomed out to include both points and the map would not reflect the
+  /// search at all.
   void _fitBounds(List<ParkingLot> lots) {
     if (lots.isEmpty) {
       if (_myLocation != null) _mapController.move(_myLocation!, _defaultZoom);
       return;
     }
+    final hasQuery = _controller.text.trim().isNotEmpty;
     final points = <ll.LatLng>[...lots.map(_latLng)];
-    if (_myLocation != null) points.add(_myLocation!);
-    _mapController.fitCamera(
-      CameraFit.bounds(
-        bounds: LatLngBounds.fromPoints(points),
-        padding: const EdgeInsets.all(64),
-        maxZoom: _defaultZoom,
-        minZoom: 4,
-      ),
-    );
+    if (_myLocation != null && !hasQuery) points.add(_myLocation!);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _mapController.fitCamera(
+        CameraFit.bounds(
+          bounds: LatLngBounds.fromPoints(points),
+          padding: const EdgeInsets.all(64),
+          maxZoom: _defaultZoom,
+          minZoom: 4,
+        ),
+      );
+    });
   }
 
   ll.LatLng _latLng(ParkingLot lot) => ll.LatLng(lot.latitude, lot.longitude);
@@ -232,6 +251,15 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
     if (me == null) return '';
     final km = _distance.as(ll.LengthUnit.Kilometer, me, _latLng(lot));
     return AppHelpers.formatDistance(km);
+  }
+
+  /// Switches back to the registered-parking list, keeping the same query.
+  void _openListView() {
+    Navigator.pushReplacementNamed(
+      context,
+      AppRoutes.parkingResults,
+      arguments: {'query': _controller.text.trim()},
+    );
   }
 
   void _pickLot(ParkingLot lot) {
@@ -338,9 +366,20 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
             elevation: 4,
             borderRadius: BorderRadius.circular(12),
             child: IconButton(
-              tooltip: 'Back to dashboard',
+              tooltip: 'Back',
               onPressed: () => Navigator.maybePop(context),
               icon: const Icon(Icons.arrow_back_rounded, color: _accent),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Material(
+            color: Colors.white,
+            elevation: 4,
+            borderRadius: BorderRadius.circular(12),
+            child: IconButton(
+              tooltip: 'List view',
+              onPressed: _openListView,
+              icon: const Icon(Icons.list_alt_rounded, color: _accent),
             ),
           ),
           const SizedBox(width: 8),

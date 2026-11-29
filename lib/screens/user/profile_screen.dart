@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../app/routes.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/app_button.dart';
+import '../../widgets/common/user_avatar.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -30,28 +31,7 @@ class ProfileScreen extends StatelessWidget {
           Center(
             child: Column(
               children: [
-                Container(
-                  width: 100,
-                  height: 100,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF9894BD).withValues(alpha: 0.15),
-                    shape: BoxShape.circle,
-                  ),
-                  child: user?.name != null && user!.name.isNotEmpty
-                      ? Text(
-                          user.name[0].toUpperCase(),
-                          style: const TextStyle(
-                            color: Color(0xFF9894BD),
-                            fontSize: 48,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.person_outlined,
-                          size: 48,
-                          color: Color(0xFF9894BD),
-                        ),
-                ),
+                UserAvatar(name: user?.name, size: 100, fontSize: 48),
                 const SizedBox(height: 12),
                 Text(
                   user?.name ?? 'User',

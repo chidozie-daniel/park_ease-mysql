@@ -5,6 +5,7 @@ import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../utils/validators.dart';
 import '../../widgets/app_button.dart';
+import '../../widgets/common/user_avatar.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -110,7 +111,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           color: const Color(0xFF6B7280),
                         ),
                   ),
-                  const SizedBox(height: 40),
+                  const SizedBox(height: 24),
+                  Center(
+                    child: UserAvatar(
+                      name: context.watch<AuthService>().currentUser?.name,
+                      size: 88,
+                      fontSize: 42,
+                    ),
+                  ),
+                  const SizedBox(height: 28),
                   _buildField(
                     label: 'Full Name',
                     controller: _nameController,
