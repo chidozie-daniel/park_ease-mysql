@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'json_numbers.dart';
+
 part 'payment.g.dart';
 
 Map<String, dynamic>? _gatewayResponseFromJson(Object? value) {
@@ -74,6 +76,7 @@ class Payment {
   final String id;
   final String bookingId;
   final String userId;
+  @JsonKey(fromJson: jsonDouble)
   final double amount;
   final PaymentMethod method;
   final PaymentStatus status;

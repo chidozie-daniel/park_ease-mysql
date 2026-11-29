@@ -12,7 +12,7 @@ ParkingSlot _$ParkingSlotFromJson(Map<String, dynamic> json) => ParkingSlot(
   slotNumber: json['slotNumber'] as String,
   type: $enumDecode(_$SlotTypeEnumMap, json['type']),
   status: $enumDecode(_$SlotStatusEnumMap, json['status']),
-  priceMultiplier: (json['priceMultiplier'] as num?)?.toDouble(),
+  priceMultiplier: jsonNullableDouble(json['priceMultiplier']),
   createdAt: DateTime.parse(json['createdAt'] as String),
 );
 

@@ -14,8 +14,8 @@ Booking _$BookingFromJson(Map<String, dynamic> json) => Booking(
   vehicleId: json['vehicleId'] as String?,
   startTime: DateTime.parse(json['startTime'] as String),
   endTime: DateTime.parse(json['endTime'] as String),
-  totalAmount: (json['totalAmount'] as num).toDouble(),
-  discountAmount: (json['discountAmount'] as num?)?.toDouble(),
+  totalAmount: jsonDouble(json['totalAmount']),
+  discountAmount: jsonNullableDouble(json['discountAmount']),
   status:
       $enumDecodeNullable(_$BookingStatusEnumMap, json['status']) ??
       BookingStatus.pending,

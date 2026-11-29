@@ -55,5 +55,21 @@ void main() {
       expect(lot.occupancyRate, 0.6);
       expect(lot.availabilityRate, 0.4);
     });
+
+    test('decodes MySQL DECIMAL values returned as strings', () {
+      final payload = lotJson();
+      payload['latitude'] = '6.4000000';
+      payload['longitude'] = '3.4000000';
+      payload['hourlyRate'] = '3.50';
+      payload['dailyRate'] = '20.00';
+      payload['totalSlots'] = '10';
+
+      final lot = ParkingLot.fromJson(payload);
+      expect(lot.latitude, 6.4);
+      expect(lot.longitude, 3.4);
+      expect(lot.hourlyRate, 3.5);
+      expect(lot.dailyRate, 20.0);
+      expect(lot.totalSlots, 10);
+    });
   });
 }

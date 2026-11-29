@@ -1,5 +1,7 @@
 import 'package:json_annotation/json_annotation.dart';
 
+import 'json_numbers.dart';
+
 part 'parking_lot.g.dart';
 
 enum ParkingLotType { indoor, outdoor, covered, underground }
@@ -39,14 +41,20 @@ class ParkingLot {
   final String id;
   final String name;
   final String address;
+  @JsonKey(fromJson: jsonDouble)
   final double latitude;
+  @JsonKey(fromJson: jsonDouble)
   final double longitude;
   final ParkingLotType type;
+  @JsonKey(fromJson: jsonInt)
   final int totalSlots;
+  @JsonKey(fromJson: jsonInt)
   final int availableSlots;
-  @JsonKey(name: 'occupancyRate')
+  @JsonKey(name: 'occupancyRate', fromJson: jsonNullableDouble)
   final double? serverOccupancyRate;
+  @JsonKey(fromJson: jsonDouble)
   final double hourlyRate;
+  @JsonKey(fromJson: jsonNullableDouble)
   final double? dailyRate;
   final String? description;
   final List<String> amenities;

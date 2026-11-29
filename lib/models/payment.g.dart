@@ -10,7 +10,7 @@ Payment _$PaymentFromJson(Map<String, dynamic> json) => Payment(
   id: json['id'] as String,
   bookingId: json['bookingId'] as String,
   userId: json['userId'] as String,
-  amount: (json['amount'] as num).toDouble(),
+  amount: jsonDouble(json['amount']),
   method: $enumDecode(_$PaymentMethodEnumMap, json['method']),
   status: $enumDecode(_$PaymentStatusEnumMap, json['status']),
   transactionId: json['transactionId'] as String?,

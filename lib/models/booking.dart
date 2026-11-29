@@ -1,4 +1,6 @@
 import 'package:json_annotation/json_annotation.dart';
+
+import 'json_numbers.dart';
 part 'booking.g.dart';
 
 enum BookingStatus {
@@ -44,7 +46,9 @@ class Booking {
   final String? vehicleId;
   final DateTime startTime;
   final DateTime endTime;
+  @JsonKey(fromJson: jsonDouble)
   final double totalAmount;
+  @JsonKey(fromJson: jsonNullableDouble)
   final double? discountAmount;
   final BookingStatus status;
   final String? qrCode;

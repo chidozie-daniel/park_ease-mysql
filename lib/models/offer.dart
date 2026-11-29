@@ -1,3 +1,5 @@
+import 'json_numbers.dart';
+
 enum OfferDiscountType { percentage, fixed }
 
 extension OfferDiscountTypeExtension on OfferDiscountType {
@@ -49,12 +51,12 @@ class Offer {
       discountType: json['discountType'] == 'fixed'
           ? OfferDiscountType.fixed
           : OfferDiscountType.percentage,
-      discountValue: (json['discountValue'] as num?)?.toDouble() ?? 0,
-      minAmount: (json['minAmount'] as num?)?.toDouble() ?? 0,
-      maxDiscount: (json['maxDiscount'] as num?)?.toDouble(),
+      discountValue: jsonDouble(json['discountValue']),
+      minAmount: jsonDouble(json['minAmount']),
+      maxDiscount: jsonNullableDouble(json['maxDiscount']),
       parkingLotId: json['parkingLotId'] as String?,
-      usageLimit: (json['usageLimit'] as num?)?.toInt(),
-      usedCount: (json['usedCount'] as num?)?.toInt() ?? 0,
+      usageLimit: jsonNullableInt(json['usageLimit']),
+      usedCount: jsonInt(json['usedCount']),
       validFrom: _date(json['validFrom']),
       validUntil: _date(json['validUntil']),
       isActive: json['isActive'] == true || json['isActive'] == 1,
