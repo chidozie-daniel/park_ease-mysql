@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/routes.dart';
@@ -191,8 +191,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
               width: 1,
             ),
           ),
-          child: TextField(
+          child: TextFormField(
             controller: controller,
+            validator: validator,
             obscureText: obscureText,
             obscuringCharacter: '•',
             style: const TextStyle(

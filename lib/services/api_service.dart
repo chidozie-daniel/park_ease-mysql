@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
@@ -12,6 +13,16 @@ class ApiService {
   ApiService._internal();
 
   String? _token;
+  Future<bool> Function()? _refreshHandler;
+  http.Client _client = http.Client();
+
+  /// Allows tests to inject a fake HTTP client.
+  void setClient(http.Client client) => _client = client;
+
+  /// Registered by [AuthService] so 401 responses can refresh and retry once.
+  void setRefreshHandler(Future<bool> Function() handler) {
+    _refreshHandler = handler;
+  }
 
   void setToken(String token) {
     _token = token;
@@ -40,18 +51,18 @@ class ApiService {
 
     switch (method) {
       case 'GET':
-        return http.get(uri, headers: headers)
+        return _client.get(uri, headers: headers)
             .timeout(ApiConfig.receiveTimeout);
       case 'POST':
-        return http
+        return _client
             .post(uri, headers: headers, body: json.encode(body ?? {}))
             .timeout(ApiConfig.receiveTimeout);
       case 'PUT':
-        return http
+        return _client
             .put(uri, headers: headers, body: json.encode(body ?? {}))
             .timeout(ApiConfig.receiveTimeout);
       case 'DELETE':
-        return http.delete(uri, headers: headers)
+        return _client.delete(uri, headers: headers)
             .timeout(ApiConfig.receiveTimeout);
       default:
         throw UnsupportedError('Unsupported method: $method');
@@ -69,10 +80,45 @@ class ApiService {
     return _send(method, _uri(endpoint), body: body, requireAuth: requireAuth);
   }
 
+  /// Sends a request, and on an authenticated 401 tries one token refresh
+  /// before retrying. The refresh call itself uses [requireAuth: false], so
+  /// this cannot recurse.
+  Future<Map<String, dynamic>> _execute(
+    String method,
+    String endpoint, {
+    Map<String, dynamic>? body,
+    bool requireAuth = true,
+    bool allowRefresh = true,
+  }) async {
+    try {
+      final response = await _request(
+        method,
+        endpoint,
+        body: body,
+        requireAuth: requireAuth,
+      );
+      return _handleResponse(response);
+    } on ApiException catch (error) {
+      if (error.statusCode == 401 &&
+          requireAuth &&
+          allowRefresh &&
+          _refreshHandler != null &&
+          await _refreshHandler!()) {
+        return _execute(
+          method,
+          endpoint,
+          body: body,
+          requireAuth: requireAuth,
+          allowRefresh: false,
+        );
+      }
+      rethrow;
+    }
+  }
+
   Future<Map<String, dynamic>> get(String endpoint,
       {bool requireAuth = true}) async {
-    final response = await _request('GET', endpoint, requireAuth: requireAuth);
-    return _handleResponse(response);
+    return _execute('GET', endpoint, requireAuth: requireAuth);
   }
 
   Future<Map<String, dynamic>> getUri(Uri uri,
@@ -83,22 +129,17 @@ class ApiService {
 
   Future<Map<String, dynamic>> post(String endpoint, Map<String, dynamic> body,
       {bool requireAuth = true}) async {
-    final response =
-        await _request('POST', endpoint, body: body, requireAuth: requireAuth);
-    return _handleResponse(response);
+    return _execute('POST', endpoint, body: body, requireAuth: requireAuth);
   }
 
   Future<Map<String, dynamic>> put(String endpoint, Map<String, dynamic> body,
       {bool requireAuth = true}) async {
-    final response =
-        await _request('PUT', endpoint, body: body, requireAuth: requireAuth);
-    return _handleResponse(response);
+    return _execute('PUT', endpoint, body: body, requireAuth: requireAuth);
   }
 
   Future<Map<String, dynamic>> delete(String endpoint,
       {bool requireAuth = true}) async {
-    final response = await _request('DELETE', endpoint, requireAuth: requireAuth);
-    return _handleResponse(response);
+    return _execute('DELETE', endpoint, requireAuth: requireAuth);
   }
 
   /// A network failure or timeout means the server is unreachable. An
@@ -111,9 +152,17 @@ class ApiService {
       }
       return error.message;
     }
-    if (error is TimeoutException || error is SocketException) {
+    if (error is TimeoutException ||
+        error is SocketException ||
+        error is http.ClientException) {
       return 'Could not reach the server. Check your connection.';
     }
+    if (error is FormatException) {
+      return 'The server returned an unexpected response. Please try again.';
+    }
+    // Keep the real cause visible in the terminal; the user-facing text stays
+    // friendly while we diagnose issues such as a bad response body.
+    debugPrint('[api] unexpected error: $error (${error.runtimeType})');
     return 'Something went wrong. Please try again.';
   }
 
@@ -121,6 +170,10 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (response.body.isEmpty) return {};
       return json.decode(response.body) as Map<String, dynamic>;
+    }
+
+    if (kDebugMode) {
+      debugPrint('[api] HTTP ${response.statusCode}: ${response.body}');
     }
 
     String? message;

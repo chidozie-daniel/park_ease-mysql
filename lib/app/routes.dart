@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../screens/auth/splash_screen.dart';
 import '../screens/auth/welcome_screen.dart';
 import '../screens/auth/login_screen.dart';
@@ -11,13 +11,16 @@ import '../screens/user/home_screen.dart';
 import '../screens/user/search_parking_screen.dart';
 import '../screens/user/parking_results_screen.dart';
 import '../screens/user/parking_details_screen.dart';
+import '../screens/user/favorites_screen.dart';
 import '../screens/user/select_slot_screen.dart';
 import '../screens/user/navigate_parking_screen.dart';
 import '../screens/user/booking_confirmation_screen.dart';
+import '../screens/user/booking_form_screen.dart';
 import '../screens/user/booking_details_screen.dart';
 import '../screens/user/my_bookings_screen.dart';
 import '../screens/user/current_parking_screen.dart';
 import '../screens/user/booking_history_screen.dart';
+import '../screens/user/scan_to_park_screen.dart';
 import '../screens/user/profile_screen.dart';
 import '../screens/user/edit_profile_screen.dart';
 import '../screens/user/my_vehicles_screen.dart';
@@ -48,13 +51,16 @@ abstract final class AppRoutes {
   static const searchParking = '/search-parking';
   static const parkingResults = '/parking-results';
   static const parkingDetails = '/parking-details';
+  static const favorites = '/favorites';
   static const selectSlot = '/select-slot';
+  static const bookingForm = '/booking-form';
   static const navigateParking = '/navigate-parking';
   static const bookingConfirmation = '/booking-confirmation';
   static const bookingDetails = '/booking-details';
   static const myBookings = '/my-bookings';
   static const currentParking = '/current-parking';
   static const bookingHistory = '/booking-history';
+  static const scanToPark = '/scan-to-park';
   static const profile = '/profile';
   static const editProfile = '/edit-profile';
   static const myVehicles = '/my-vehicles';
@@ -84,62 +90,81 @@ abstract final class AppRoutes {
         return _route(const RegisterScreen());
       case otpVerification:
         final args = settings.arguments as Map<String, dynamic>?;
-        return _route(OtpVerificationScreen(
-          email: args?['email'] ?? '',
-        ));
+        return _route(
+          OtpVerificationScreen(
+            email: args?['email'] ?? '',
+            purpose: args?['purpose'] ?? 'register',
+            devOtp: args?['devOtp'] as String?,
+          ),
+        );
       case forgotPassword:
         return _route(const ForgotPasswordScreen());
       case resetPassword:
         final args = settings.arguments as Map<String, dynamic>?;
-        return _route(ResetPasswordScreen(
-          email: args?['email'] ?? '',
-          otp: args?['otp'] ?? '',
-        ));
+        return _route(
+          ResetPasswordScreen(
+            email: args?['email'] ?? '',
+            otp: args?['otp'] ?? '',
+          ),
+        );
       case passwordResetSuccess:
         return _route(const PasswordResetSuccessScreen());
       case home:
         return _route(const HomeScreen());
       case searchParking:
-        return _route(const SearchParkingScreen());
+        final args = settings.arguments as Map<String, dynamic>?;
+        return _route(
+          SearchParkingScreen(query: args?['query'] ?? ''),
+        );
       case parkingResults:
         final args = settings.arguments as Map<String, dynamic>?;
-        return _route(ParkingResultsScreen(
-          query: args?['query'] ?? '',
-        ));
+        return _route(ParkingResultsScreen(query: args?['query'] ?? ''));
       case parkingDetails:
         final args = settings.arguments as Map<String, dynamic>?;
-        return _route(ParkingDetailsScreen(
-          parkingLotId: args?['parkingLotId'] ?? '',
-        ));
+        return _route(
+          ParkingDetailsScreen(parkingLotId: args?['parkingLotId'] ?? ''),
+        );
+      case favorites:
+        return _route(const FavoritesScreen());
       case selectSlot:
         final args = settings.arguments as Map<String, dynamic>?;
-        return _route(SelectSlotScreen(
-          parkingLotId: args?['parkingLotId'] ?? '',
-        ));
+        return _route(
+          SelectSlotScreen(parkingLotId: args?['parkingLotId'] ?? ''),
+        );
+      case bookingForm:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return _route(
+          BookingFormScreen(
+            parkingLotId: args?['parkingLotId'] ?? '',
+            parkingSlotId: args?['parkingSlotId'],
+          ),
+        );
       case navigateParking:
         final args = settings.arguments as Map<String, dynamic>?;
-        return _route(NavigateParkingScreen(
-          parkingLotId: args?['parkingLotId'] ?? '',
-        ));
+        return _route(
+          NavigateParkingScreen(parkingLotId: args?['parkingLotId'] ?? ''),
+        );
       case bookingConfirmation:
         final args = settings.arguments as Map<String, dynamic>?;
-        return _route(BookingConfirmationScreen(
-          bookingId: args?['bookingId'] ?? '',
-        ));
+        return _route(
+          BookingConfirmationScreen(bookingId: args?['bookingId'] ?? ''),
+        );
       case bookingDetails:
         final args = settings.arguments as Map<String, dynamic>?;
-        return _route(BookingDetailsScreen(
-          bookingId: args?['bookingId'] ?? '',
-        ));
+        return _route(
+          BookingDetailsScreen(bookingId: args?['bookingId'] ?? ''),
+        );
       case myBookings:
         return _route(const MyBookingsScreen());
       case currentParking:
         final args = settings.arguments as Map<String, dynamic>?;
-        return _route(CurrentParkingScreen(
-          bookingId: args?['bookingId'] ?? '',
-        ));
+        return _route(
+          CurrentParkingScreen(bookingId: args?['bookingId'] ?? ''),
+        );
       case bookingHistory:
         return _route(const BookingHistoryScreen());
+      case scanToPark:
+        return _route(const ScanToParkScreen());
       case profile:
         return _route(const ProfileScreen());
       case editProfile:
@@ -150,10 +175,12 @@ abstract final class AppRoutes {
         return _route(const AddVehicleScreen());
       case payment:
         final args = settings.arguments as Map<String, dynamic>?;
-        return _route(PaymentScreen(
-          bookingId: args?['bookingId'] ?? '',
-          amount: args?['amount'] ?? 0.0,
-        ));
+        return _route(
+          PaymentScreen(
+            bookingId: args?['bookingId'] ?? '',
+            amount: args?['amount'] ?? 0.0,
+          ),
+        );
       case notifications:
         return _route(const NotificationsScreen());
       case adminDashboard:
@@ -172,31 +199,32 @@ abstract final class AppRoutes {
         return _route(const AdminNotificationsScreen());
       case addEditParkingLot:
         final args = settings.arguments as Map<String, dynamic>?;
-        return _route(AddEditParkingLotScreen(
-          parkingLotId: args?['parkingLotId'],
-        ));
+        return _route(
+          AddEditParkingLotScreen(parkingLotId: args?['parkingLotId']),
+        );
       case adminBookingDetails:
         final args = settings.arguments as Map<String, dynamic>?;
-        return _route(AdminBookingDetailsScreen(
-          bookingId: args?['bookingId'] ?? '',
-        ));
+        return _route(
+          AdminBookingDetailsScreen(bookingId: args?['bookingId'] ?? ''),
+        );
     }
     return null;
   }
 
   static PageRoute _route(Widget screen) {
     return PageRouteBuilder(
+      transitionDuration: const Duration(milliseconds: 550),
+      reverseTransitionDuration: const Duration(milliseconds: 350),
       pageBuilder: (context, animation, secondaryAnimation) => screen,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        var begin = const Offset(1.0, 0.0);
-        var end = Offset.zero;
-        var curve = Curves.ease;
-        var tween = Tween(begin: begin, end: end)
-            .chain(CurveTween(curve: curve));
-        return SlideTransition(
-          position: animation.drive(tween),
-          child: child,
-        );
+        const begin = Offset(1.0, 0.0);
+        const end = Offset.zero;
+        const curve = Curves.easeOutCubic;
+        final tween = Tween(
+          begin: begin,
+          end: end,
+        ).chain(CurveTween(curve: curve));
+        return SlideTransition(position: animation.drive(tween), child: child);
       },
     );
   }

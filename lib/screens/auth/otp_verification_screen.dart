@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -9,8 +11,15 @@ import '../../widgets/app_button.dart';
 
 class OtpVerificationScreen extends StatefulWidget {
   final String email;
+  final String purpose;
+  final String? devOtp;
 
-  const OtpVerificationScreen({super.key, required this.email});
+  const OtpVerificationScreen({
+    super.key,
+    required this.email,
+    this.purpose = 'register',
+    this.devOtp,
+  });
 
   @override
   State<OtpVerificationScreen> createState() => _OtpVerificationScreenState();
@@ -22,9 +31,24 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   final _focusNodes = List.generate(6, (_) => FocusNode());
   bool _isLoading = false;
   int _resendTimer = 60;
+  Timer? _resendCountdown;
+  String? _devOtp;
+
+  @override
+  void initState() {
+    super.initState();
+    _devOtp = widget.devOtp;
+    _resendCountdown = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {
+        if (_resendTimer > 0) _resendTimer--;
+      });
+    });
+  }
 
   @override
   void dispose() {
+    _resendCountdown?.cancel();
     for (final c in _otpController) {
       c.dispose();
     }
@@ -48,13 +72,28 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       return;
     }
 
+    if (widget.purpose == 'password_reset') {
+      if (mounted) {
+        Navigator.pushReplacementNamed(
+          context,
+          AppRoutes.resetPassword,
+          arguments: {'email': widget.email, 'otp': _otp},
+        );
+      }
+      return;
+    }
+
     setState(() => _isLoading = true);
 
     final auth = context.read<AuthService>();
     try {
       await auth.verifyOtp(widget.email, _otp);
       if (mounted) {
-        Navigator.pushReplacementNamed(context, AppRoutes.home);
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          AppRoutes.home,
+          (route) => false,
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -73,18 +112,35 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     }
   }
 
-  void _resend() {
-    if (_resendTimer > 0) return;
-
-    final auth = context.read<AuthService>();
-    auth.sendOtp(widget.email).catchError((_) => <String, dynamic>{});
-
-    setState(() => _resendTimer = 60);
-    Future.delayed(const Duration(seconds: 1), () {
-      if (mounted) {
-        setState(() => _resendTimer--);
+  Future<Map<String, dynamic>?> _sendCode({required bool showError}) async {
+    try {
+      final response = await context.read<AuthService>().sendOtp(
+        widget.email,
+        purpose: widget.purpose,
+      );
+      final devOtp = response['devOtp'];
+      if (devOtp is String && mounted) {
+        setState(() => _devOtp = devOtp);
       }
-    });
+      return response;
+    } catch (e) {
+      if (showError && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ApiService.describeError(e)),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return null;
+    }
+  }
+
+  Future<void> _resend() async {
+    if (_resendTimer > 0) return;
+    setState(() => _resendTimer = 60);
+    await _sendCode(showError: true);
   }
 
   void _onChanged(int index, String value) {
@@ -114,17 +170,38 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 Text(
                   'Verify Your Email',
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF111827),
-                      ),
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF111827),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   'We sent a 6-digit code to ${widget.email}',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: const Color(0xFF6B7280),
-                      ),
+                    color: const Color(0xFF6B7280),
+                  ),
                 ),
+                if (_devOtp != null) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE7F5F1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'Development code: $_devOtp',
+                      style: const TextStyle(
+                        color: Color(0xFF126E63),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 40),
                 Form(
                   key: _formKey,

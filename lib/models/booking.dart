@@ -1,7 +1,22 @@
 import 'package:json_annotation/json_annotation.dart';
+
+import 'json_numbers.dart';
 part 'booking.g.dart';
 
-enum BookingStatus { pending, confirmed, checkedIn, checkedOut, cancelled, noShow }
+enum BookingStatus {
+  @JsonValue('pending')
+  pending,
+  @JsonValue('confirmed')
+  confirmed,
+  @JsonValue('checked_in')
+  checkedIn,
+  @JsonValue('checked_out')
+  checkedOut,
+  @JsonValue('cancelled')
+  cancelled,
+  @JsonValue('no_show')
+  noShow,
+}
 
 extension BookingStatusExtension on BookingStatus {
   String get label {
@@ -28,10 +43,12 @@ class Booking {
   final String userId;
   final String parkingLotId;
   final String? parkingSlotId;
-  final String vehicleId;
+  final String? vehicleId;
   final DateTime startTime;
   final DateTime endTime;
+  @JsonKey(fromJson: jsonDouble)
   final double totalAmount;
+  @JsonKey(fromJson: jsonNullableDouble)
   final double? discountAmount;
   final BookingStatus status;
   final String? qrCode;
@@ -43,7 +60,7 @@ class Booking {
     required this.userId,
     required this.parkingLotId,
     this.parkingSlotId,
-    required this.vehicleId,
+    this.vehicleId,
     required this.startTime,
     required this.endTime,
     required this.totalAmount,

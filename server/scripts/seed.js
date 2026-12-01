@@ -23,13 +23,13 @@ async function seed() {
   const passwordHash = await bcrypt.hash('Password@123', 10);
 
   await db.query(
-    `INSERT INTO users (id, name, email, phone, password_hash, role, is_active)
-     VALUES (?, ?, ?, ?, ?, ?, 1)`,
+    `INSERT INTO users (id, name, email, phone, password_hash, role, is_active, email_verified)
+     VALUES (?, ?, ?, ?, ?, ?, 1, 1)`,
     [adminId, 'Admin User', 'admin@parkease.com', '08000000001', passwordHash, 'admin']
   );
   await db.query(
-    `INSERT INTO users (id, name, email, phone, password_hash, role, is_active)
-     VALUES (?, ?, ?, ?, ?, 'user', 1)`,
+    `INSERT INTO users (id, name, email, phone, password_hash, role, is_active, email_verified)
+     VALUES (?, ?, ?, ?, ?, 'user', 1, 1)`,
     [userId, 'Demo User', 'user@parkease.com', '08000000002', passwordHash]
   );
 
@@ -50,6 +50,8 @@ async function seed() {
       totalSlots: 40,
       hourlyRate: 3.5,
       dailyRate: 25,
+      openTime: '08:00:00',
+      closeTime: '22:00:00',
       amenities: ['EV Charging', 'CCTV', 'Covered'],
     },
     {
@@ -61,6 +63,8 @@ async function seed() {
       totalSlots: 30,
       hourlyRate: 4.0,
       dailyRate: 28,
+      openTime: '06:00:00',
+      closeTime: '00:00:00',
       amenities: ['CCTV', 'Security', 'Handicap Access'],
     },
     {
@@ -92,8 +96,8 @@ async function seed() {
     await db.query(
       `INSERT INTO parking_lots
          (id, name, address, latitude, longitude, type, total_slots, available_slots,
-          hourly_rate, daily_rate, amenities, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'available')`,
+          hourly_rate, daily_rate, amenities, status, open_time, close_time)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'available', ?, ?)`,
       [
         lotId,
         lot.name,
@@ -106,6 +110,8 @@ async function seed() {
         lot.hourlyRate,
         lot.dailyRate,
         JSON.stringify(lot.amenities),
+        lot.openTime || null,
+        lot.closeTime || null,
       ]
     );
 
@@ -118,6 +124,23 @@ async function seed() {
       );
     }
   }
+
+  await db.query(
+    `INSERT INTO offers
+       (id, code, title, description, discount_type, discount_value,
+        min_amount, max_discount, usage_limit, valid_until)
+     VALUES (?, ?, ?, ?, 'percentage', 15, 10, 12, 100, DATE_ADD(NOW(), INTERVAL 90 DAY))`,
+    [uuid(), 'WELCOME15', '15% off your first booking',
+      'Save 15% on bookings of at least 10.00, capped at 12.00.']
+  );
+  await db.query(
+    `INSERT INTO offers
+       (id, code, title, description, discount_type, discount_value,
+        min_amount, usage_limit, valid_until)
+     VALUES (?, ?, ?, ?, 'fixed', 5, 20, 50, DATE_ADD(NOW(), INTERVAL 90 DAY))`,
+    [uuid(), 'SAVE5', '5.00 off longer bookings',
+      'Get 5.00 off bookings of at least 20.00.']
+  );
 
   const vehicleId = uuid();
   await db.query(

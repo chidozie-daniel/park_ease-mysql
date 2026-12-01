@@ -1,5 +1,7 @@
 import 'package:json_annotation/json_annotation.dart';
 
+import 'json_numbers.dart';
+
 part 'parking_slot.g.dart';
 
 enum SlotStatus { available, occupied, reserved, maintenance }
@@ -45,6 +47,7 @@ class ParkingSlot {
   final String slotNumber;
   final SlotType type;
   final SlotStatus status;
+  @JsonKey(fromJson: jsonNullableDouble)
   final double? priceMultiplier;
   final DateTime createdAt;
 

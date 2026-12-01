@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -23,6 +22,7 @@ class AuthService {
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
+    _api.setRefreshHandler(refreshSession);
     _token = _prefs.getString(ApiConfig.tokenKey);
     if (_token != null) {
       _api.setToken(_token!);
@@ -32,6 +32,27 @@ class AuthService {
       try {
         _currentUser = User.fromJson(_decodeJson(userJson));
       } catch (_) {}
+    }
+    if (_token != null) {
+      await _validateCachedSession();
+    }
+  }
+
+  Future<void> _validateCachedSession() async {
+    try {
+      final response = await _api.get(ApiConfig.authMe);
+      final userData = response['user'];
+      if (userData is Map<String, dynamic>) {
+        await _saveUser(User.fromJson(userData));
+      }
+    } on ApiException catch (error) {
+      if (error.statusCode == 401) {
+        if (!await refreshSession()) await _clearAuth();
+      } else if (error.statusCode == 403) {
+        await _clearAuth();
+      }
+    } catch (error) {
+      debugPrint('Could not validate cached session: $error');
     }
   }
 
@@ -53,22 +74,60 @@ class AuthService {
     _token = null;
     _currentUser = null;
     await _prefs.remove(ApiConfig.tokenKey);
+    await _prefs.remove(ApiConfig.refreshTokenKey);
     await _prefs.remove(ApiConfig.userKey);
     _api.clearToken();
   }
 
+  /// Exchanges the stored refresh token for a new session. Returns false when
+  /// no token is stored or the server rejects it.
+  Future<bool> refreshSession() async {
+    final refreshToken = _prefs.getString(ApiConfig.refreshTokenKey);
+    if (refreshToken == null || refreshToken.isEmpty) return false;
+    try {
+      final response = await _api.post(
+        ApiConfig.authRefresh,
+        {'refreshToken': refreshToken},
+        requireAuth: false,
+      );
+      await _saveSession(response);
+      return true;
+    } on ApiException catch (error) {
+      if (error.statusCode == 401) await _clearAuth();
+      return false;
+    } catch (_) {
+      // Network failure: keep the cached session so the user can retry.
+      return false;
+    }
+  }
+
   Future<Map<String, dynamic>> login(String email, String password) async {
     final response = await _api.post(ApiConfig.authLogin, {
-      'email': email,
+      'email': email.trim(),
       'password': password,
     }, requireAuth: false);
 
-    if (response['token'] != null) {
-      await _saveToken(response['token']);
+    await _saveSession(response);
+    return response;
+  }
+
+  Future<Map<String, dynamic>> loginAdmin(
+    String email,
+    String password,
+  ) async {
+    final response = await _api.post(ApiConfig.authLogin, {
+      'email': email.trim(),
+      'password': password,
+    }, requireAuth: false);
+
+    final userData = response['user'];
+    final role = userData is Map<String, dynamic> ? userData['role'] : null;
+    if (role != 'admin') {
+      await _clearAuth();
+      throw ApiException('Access denied. Admin credentials required.', 403);
     }
-    if (response['user'] != null) {
-      await _saveUser(User.fromJson(response['user']));
-    }
+
+    await _saveSession(response);
     return response;
   }
 
@@ -78,49 +137,68 @@ class AuthService {
     String phone,
     String password,
   ) async {
-    final response = await _api.post(ApiConfig.authRegister, {
+    return await _api.post(ApiConfig.authRegister, {
       'name': name,
       'email': email,
       'phone': phone,
       'password': password,
     }, requireAuth: false);
+  }
 
-    if (response['token'] != null) {
-      await _saveToken(response['token']);
+  Future<void> _saveSession(Map<String, dynamic> response) async {
+    final token = response['token'];
+    final userData = response['user'];
+    if (token is! String ||
+        token.isEmpty ||
+        userData is! Map<String, dynamic>) {
+      throw ApiException(
+        'The server returned an invalid sign-in response.',
+        502,
+      );
     }
-    if (response['user'] != null) {
-      await _saveUser(User.fromJson(response['user']));
+
+    final user = User.fromJson(userData);
+    await _saveToken(token);
+    final refreshToken = response['refreshToken'];
+    if (refreshToken is String && refreshToken.isNotEmpty) {
+      await _prefs.setString(ApiConfig.refreshTokenKey, refreshToken);
     }
-    return response;
+    await _saveUser(user);
   }
 
   Future<void> logout() async {
-    final logoutRequest = _api.post(ApiConfig.authLogout, {});
-    await _clearAuth();
-    unawaited(_completeServerLogout(logoutRequest));
-  }
-
-  Future<void> _completeServerLogout(
-    Future<Map<String, dynamic>> logoutRequest,
-  ) async {
     try {
-      await logoutRequest;
+      await _api.post(ApiConfig.authLogout, {
+        'refreshToken': _prefs.getString(ApiConfig.refreshTokenKey) ?? '',
+      });
     } catch (error) {
-      debugPrint('Server logout failed after local logout: $error');
+      debugPrint('Server logout failed: $error');
+    } finally {
+      await _clearAuth();
     }
   }
 
-  Future<Map<String, dynamic>> sendOtp(String email) async {
+  Future<Map<String, dynamic>> sendOtp(
+    String email, {
+    String purpose = 'register',
+  }) async {
+    if (purpose == 'password_reset') {
+      return forgotPassword(email);
+    }
     return await _api.post(ApiConfig.authOtp, {
       'email': email,
     }, requireAuth: false);
   }
 
   Future<Map<String, dynamic>> verifyOtp(String email, String otp) async {
-    return await _api.post(ApiConfig.authOtp, {
+    final response = await _api.post(ApiConfig.authOtp, {
       'email': email,
       'otp': otp,
     }, requireAuth: false);
+    if (response['token'] != null && response['user'] != null) {
+      await _saveSession(response);
+    }
+    return response;
   }
 
   Future<Map<String, dynamic>> forgotPassword(String email) async {

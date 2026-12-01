@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart' as ll;
@@ -7,11 +7,16 @@ import '../../app/routes.dart';
 import '../../models/parking_lot.dart';
 import '../../services/api_service.dart';
 import '../../services/parking_service.dart';
+import '../../utils/navigation.dart';
 import '../../utils/utils.dart';
 import '../../widgets/loading_indicator.dart';
 
 class SearchParkingScreen extends StatefulWidget {
-  const SearchParkingScreen({super.key});
+  /// Optional search carried over from the parking list. When provided, the
+  /// map opens already filtered and framed on the matching results.
+  final String query;
+
+  const SearchParkingScreen({super.key, this.query = ''});
 
   @override
   State<SearchParkingScreen> createState() => _SearchParkingScreenState();
@@ -29,12 +34,14 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
   bool _loading = false;
   bool _hasSearched = false;
   String? _error;
+  String? _warning;
   ll.LatLng? _myLocation;
   final _distance = ll.Distance();
 
   @override
   void initState() {
     super.initState();
+    _controller.text = widget.query;
     _determinePosition();
   }
 
@@ -51,19 +58,24 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
 
   Future<void> _determinePosition() async {
     final position = await _getCurrentPosition();
-    if (position == null || !mounted) return;
+    if (!mounted) return;
+
+    // With no location, a query from the list still has to run as a text
+    // search, otherwise the map would open empty with the query sitting in
+    // the search bar.
+    if (position == null) {
+      if (_controller.text.trim().isNotEmpty) _search();
+      return;
+    }
 
     setState(() {
       _myLocation = ll.LatLng(position.latitude, position.longitude);
     });
 
     if (!mounted) return;
-    final query = _controller.text.trim();
-    if (query.isEmpty) {
-      _searchNearby(_myLocation!.latitude, _myLocation!.longitude);
-    } else {
-      _mapController.move(_myLocation!, _defaultZoom);
-    }
+    // A query passed from the list (or typed before location resolved) must
+    // actually run the search instead of just panning to the user.
+    _search();
   }
 
   Future<Position?> _getCurrentPosition() async {
@@ -117,7 +129,7 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
     FocusScope.of(context).unfocus();
 
     if (_myLocation case final ll.LatLng pos) {
-      _searchNearby(pos.latitude, pos.longitude);
+      _searchNearby(pos.latitude, pos.longitude, query: query);
     } else if (query.isNotEmpty) {
       _searchByText(query);
     } else {
@@ -125,18 +137,29 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
     }
   }
 
-  Future<void> _searchNearby(double latitude, double longitude) async {
+  Future<void> _searchNearby(
+    double latitude,
+    double longitude, {
+    String? query,
+  }) async {
     _setLoading(true);
     _error = null;
+    _warning = null;
     try {
-      final lots = await _parking.getNearbyParkingLots(latitude, longitude, 10);
+      final result = await _parking.searchNearbyParking(
+        latitude,
+        longitude,
+        10,
+        query: query,
+      );
       if (!mounted) return;
       setState(() {
-        _results = lots;
+        _results = result.lots;
+        _warning = result.warnings.isEmpty ? null : result.warnings.join('\n');
         _hasSearched = true;
         _loading = false;
       });
-      _fitBounds(lots);
+      _fitBounds(result.lots);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -151,6 +174,7 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
   Future<void> _searchByText(String query) async {
     _setLoading(true);
     _error = null;
+    _warning = null;
     try {
       final lots = await _parking.searchParking(query);
       if (!mounted) return;
@@ -174,6 +198,7 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
   Future<void> _loadAll() async {
     _setLoading(true);
     _error = null;
+    _warning = null;
     try {
       final lots = await _parking.getAllLots();
       if (!mounted) return;
@@ -194,25 +219,33 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
     }
   }
 
+  /// Frames the camera on the returned results. When a search is active the
+  /// user's own location is excluded, otherwise a distant search would be
+  /// zoomed out to include both points and the map would not reflect the
+  /// search at all.
   void _fitBounds(List<ParkingLot> lots) {
     if (lots.isEmpty) {
       if (_myLocation != null) _mapController.move(_myLocation!, _defaultZoom);
       return;
     }
+    final hasQuery = _controller.text.trim().isNotEmpty;
     final points = <ll.LatLng>[...lots.map(_latLng)];
-    if (_myLocation != null) points.add(_myLocation!);
-    _mapController.fitCamera(
-      CameraFit.bounds(
-        bounds: LatLngBounds.fromPoints(points),
-        padding: const EdgeInsets.all(64),
-        maxZoom: _defaultZoom,
-        minZoom: 4,
-      ),
-    );
+    if (_myLocation != null && !hasQuery) points.add(_myLocation!);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _mapController.fitCamera(
+        CameraFit.bounds(
+          bounds: LatLngBounds.fromPoints(points),
+          padding: const EdgeInsets.all(64),
+          maxZoom: _defaultZoom,
+          minZoom: 4,
+        ),
+      );
+    });
   }
 
-  ll.LatLng _latLng(ParkingLot lot) =>
-      ll.LatLng(lot.latitude, lot.longitude);
+  ll.LatLng _latLng(ParkingLot lot) => ll.LatLng(lot.latitude, lot.longitude);
 
   String _formattedDistance(ParkingLot lot) {
     final me = _myLocation;
@@ -221,11 +254,32 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
     return AppHelpers.formatDistance(km);
   }
 
-  void _pickLot(ParkingLot lot) {
-    Navigator.pushNamed(
+  /// Switches back to the registered-parking list, keeping the same query.
+  void _openListView() {
+    Navigator.pushReplacementNamed(
+      context,
+      AppRoutes.parkingResults,
+      arguments: {'query': _controller.text.trim()},
+    );
+  }
+
+  Future<void> _pickLot(ParkingLot lot) async {
+    if (!lot.isBookable) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'This parking location is mapped by the community. '
+            'Rates, availability, and in-app booking are not provided.',
+          ),
+        ),
+      );
+      return;
+    }
+    await pushAndRefresh(
       context,
       AppRoutes.parkingDetails,
       arguments: {'parkingLotId': lot.id},
+      onRefresh: _search,
     );
   }
 
@@ -239,6 +293,7 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
           _buildSearchBar(),
           _buildMyLocationButton(),
           _buildResultsSheet(),
+          if (_warning != null) _NoticeBanner(message: _warning!),
           if (_error != null && _results.isEmpty)
             _ErrorBanner(message: _error!),
         ],
@@ -268,7 +323,9 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
             child: Icon(
               Icons.local_parking_rounded,
               size: 28,
-              color: lot.status == ParkingStatus.available
+              color: !lot.isBookable
+                  ? Colors.blueGrey
+                  : lot.status == ParkingStatus.available
                   ? const Color(0xFF126E63)
                   : Colors.redAccent,
             ),
@@ -287,15 +344,12 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
       ),
       children: [
         TileLayer(
-          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          urlTemplate: 'https://tile.openstreetmap.de/{z}/{x}/{y}.png',
+          userAgentPackageName: 'com.example.park_ease_application',
         ),
         RichAttributionWidget(
           alignment: AttributionAlignment.bottomRight,
-          attributions: [
-            TextSourceAttribution(
-              '© OpenStreetMap contributors',
-            ),
-          ],
+          attributions: [TextSourceAttribution('© OpenStreetMap contributors')],
         ),
         MarkerLayer(markers: markers),
       ],
@@ -307,45 +361,76 @@ class _SearchParkingScreenState extends State<SearchParkingScreen> {
       top: MediaQuery.of(context).padding.top + 16,
       left: 16,
       right: 16,
-      child: Material(
-        elevation: 4,
-        borderRadius: BorderRadius.circular(12),
-        child: TextField(
-          controller: _controller,
-          textInputAction: TextInputAction.search,
-          onSubmitted: (_) => _search(),
-          decoration: InputDecoration(
-            fillColor: Colors.white,
-            filled: true,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: _accent),
+      child: Row(
+        children: [
+          Material(
+            color: Colors.white,
+            elevation: 4,
+            borderRadius: BorderRadius.circular(12),
+            child: IconButton(
+              tooltip: 'Back',
+              onPressed: () => Navigator.maybePop(context),
+              icon: const Icon(Icons.arrow_back_rounded, color: _accent),
             ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: _accent),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: _accent, width: 2),
-            ),
-            prefixIcon:
-                const Icon(Icons.search_rounded, color: _accent, size: 22),
-            suffixIcon: _loading
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      color: _accent,
-                      strokeWidth: 2.5,
-                    ),
-                  )
-                : null,
-            hintText: 'Search location',
-            hintStyle: const TextStyle(color: _accent, fontSize: 14),
-            contentPadding: const EdgeInsets.symmetric(vertical: 14),
           ),
-        ),
+          const SizedBox(width: 8),
+          Material(
+            color: Colors.white,
+            elevation: 4,
+            borderRadius: BorderRadius.circular(12),
+            child: IconButton(
+              tooltip: 'List view',
+              onPressed: _openListView,
+              icon: const Icon(Icons.list_alt_rounded, color: _accent),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Material(
+              elevation: 4,
+              borderRadius: BorderRadius.circular(12),
+              child: TextField(
+                controller: _controller,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _search(),
+                decoration: InputDecoration(
+                  fillColor: Colors.white,
+                  filled: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: _accent),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: _accent),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: _accent, width: 2),
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.search_rounded,
+                    color: _accent,
+                    size: 22,
+                  ),
+                  suffixIcon: _loading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            color: _accent,
+                            strokeWidth: 2.5,
+                          ),
+                        )
+                      : null,
+                  hintText: 'Search location',
+                  hintStyle: const TextStyle(color: _accent, fontSize: 14),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -465,10 +550,35 @@ class _ErrorBanner extends StatelessWidget {
           color: Colors.red[50],
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Text(
-              message,
-              style: TextStyle(color: Colors.red[900]),
-            ),
+            child: Text(message, style: TextStyle(color: Colors.red[900])),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NoticeBanner extends StatelessWidget {
+  final String message;
+  const _NoticeBanner({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.topCenter,
+      child: Padding(
+        padding: EdgeInsets.only(
+          top: MediaQuery.of(context).padding.top + 76,
+          left: 16,
+          right: 16,
+        ),
+        child: Material(
+          elevation: 4,
+          borderRadius: BorderRadius.circular(12),
+          color: Colors.amber[50],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Text(message, style: TextStyle(color: Colors.amber[900])),
           ),
         ),
       ),
@@ -504,6 +614,7 @@ class _LotCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              _SourceBadge(bookable: lot.isBookable),
               Row(
                 children: [
                   Expanded(
@@ -519,10 +630,16 @@ class _LotCard extends StatelessWidget {
                     ),
                   ),
                   if (distance.isNotEmpty)
-                    Text(
-                      distance,
-                      style:
-                          const TextStyle(color: Color(0xFF6B7280), fontSize: 13),
+                    Flexible(
+                      child: Text(
+                        distance,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF6B7280),
+                          fontSize: 13,
+                        ),
+                      ),
                     ),
                 ],
               ),
@@ -533,39 +650,101 @@ class _LotCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: Color(0xFF6B7280), fontSize: 13),
               ),
+              if (lot.isBookable && lot.ownerName != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    'Added by ${lot.ownerName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF6B7280),
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
               const SizedBox(height: 10),
               Row(
                 children: [
                   Icon(
                     Icons.local_parking_rounded,
                     size: 16,
-                    color: lot.availableSlots > 0
+                    color: !lot.isBookable
+                        ? Colors.blueGrey
+                        : lot.availableSlots > 0
                         ? const Color(0xFF126E63)
                         : Colors.redAccent,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    '${lot.availableSlots} of ${lot.totalSlots} spots',
-                    style: TextStyle(
-                      color: lot.availableSlots > 0
-                          ? const Color(0xFF126E63)
-                          : Colors.redAccent,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                  Flexible(
+                    child: Text(
+                      lot.isBookable
+                          ? '${lot.availableSlots} of ${lot.totalSlots} spots'
+                          : 'Availability not listed',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: !lot.isBookable
+                            ? Colors.blueGrey
+                            : lot.availableSlots > 0
+                            ? const Color(0xFF126E63)
+                            : Colors.redAccent,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                  const Spacer(),
-                  Text(
-                    '${AppHelpers.formatPrice(lot.hourlyRate)}/hr',
-                    style: const TextStyle(
-                      color: Colors.black,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      lot.isBookable
+                          ? '${AppHelpers.formatPrice(lot.hourlyRate)}/hr'
+                          : 'Rate not listed',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: const TextStyle(
+                        color: Colors.black,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Visually separates admin-added, bookable lots from OpenStreetMap places,
+/// which are for discovery only and cannot be booked in the app.
+class _SourceBadge extends StatelessWidget {
+  final bool bookable;
+
+  const _SourceBadge({required this.bookable});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = bookable ? const Color(0xFF126E63) : Colors.blueGrey;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          bookable ? 'REGISTERED · BOOKABLE' : 'MAPPED LOCATION · NOT BOOKABLE',
+          style: TextStyle(
+            color: color,
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.4,
           ),
         ),
       ),

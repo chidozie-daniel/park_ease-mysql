@@ -11,11 +11,11 @@ Booking _$BookingFromJson(Map<String, dynamic> json) => Booking(
   userId: json['userId'] as String,
   parkingLotId: json['parkingLotId'] as String,
   parkingSlotId: json['parkingSlotId'] as String?,
-  vehicleId: json['vehicleId'] as String,
+  vehicleId: json['vehicleId'] as String?,
   startTime: DateTime.parse(json['startTime'] as String),
   endTime: DateTime.parse(json['endTime'] as String),
-  totalAmount: (json['totalAmount'] as num).toDouble(),
-  discountAmount: (json['discountAmount'] as num?)?.toDouble(),
+  totalAmount: jsonDouble(json['totalAmount']),
+  discountAmount: jsonNullableDouble(json['discountAmount']),
   status:
       $enumDecodeNullable(_$BookingStatusEnumMap, json['status']) ??
       BookingStatus.pending,
@@ -45,8 +45,8 @@ Map<String, dynamic> _$BookingToJson(Booking instance) => <String, dynamic>{
 const _$BookingStatusEnumMap = {
   BookingStatus.pending: 'pending',
   BookingStatus.confirmed: 'confirmed',
-  BookingStatus.checkedIn: 'checkedIn',
-  BookingStatus.checkedOut: 'checkedOut',
+  BookingStatus.checkedIn: 'checked_in',
+  BookingStatus.checkedOut: 'checked_out',
   BookingStatus.cancelled: 'cancelled',
-  BookingStatus.noShow: 'noShow',
+  BookingStatus.noShow: 'no_show',
 };
